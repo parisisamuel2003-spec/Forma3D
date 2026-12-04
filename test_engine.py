@@ -31,4 +31,23 @@ class Tests(unittest.TestCase):
             for flat in (True,False):
                 dxf(s,p,d/'x.dxf',flat); doc=ezdxf.readfile(d/'x.dxf'); self.assertEqual(doc.units,4); self.assertFalse(doc.audit().errors)
             pdf(s,p,d/'x.pdf','Estante'); im,text,n=load_reference(d/'x.pdf');self.assertEqual(n,1);self.assertIn('Estante',text)
+    def test_ai_geometry(self):
+        data={'unit':'mm','questions':[],'warnings':[],'overall_mm':[1200,600,750],'pieces':[
+            {'name':'Tampo','shape':'box','origin_mm':[0,0,732],'size_mm':[1200,600,18]},
+            *[{'name':f'Pe {x} {y}','shape':'cylinder','origin_mm':[x,y,0],'size_mm':[40,40,732]} for x in (0,1160) for y in (0,560)]]}
+        s,p,q,w=parse_geometry(data)
+        self.assertEqual(len(p),5); self.assertEqual(s.altura,75); self.assertTrue(shapes(p))
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder); import ezdxf
+            dxf(s,p,root/'faces.dxf',faces=True)
+            doc=ezdxf.readfile(root/'faces.dxf')
+            self.assertFalse(doc.audit().errors)
+            self.assertEqual(len(doc.modelspace().query('3DFACE')),6+4*(48+2*46))
+            self.assertFalse(doc.modelspace().query('3DSOLID'))
+            stl(p,root/'mesh.stl'); self.assertEqual((root/'mesh.stl').stat().st_size,84+50*sum(len(f)-2 for x in p for f in x.faces))
+            skp(s,p,root/'model.skp'); self.assertGreater((root/'model.skp').stat().st_size,100)
+        self.assertEqual(len(parse_geometry(geometry_json(s,p))[1]),5)
+        data['overall_mm']=[1300,600,750]
+        with self.assertRaises(ValueError): parse_geometry(data)
+        data['questions']=['Qual a espessura?']; self.assertIsNone(parse_geometry(data)[0])
 if __name__=='__main__':unittest.main()
