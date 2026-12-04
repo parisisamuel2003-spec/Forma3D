@@ -1,3 +1,6 @@
+#if Ver < EncodeVer(6,5,2)
+  #error Inno Setup 6.5.2 or newer is required for the single-file installer.
+#endif
 [Setup]
 AppId=Forma3D.Offline
 AppName=Forma3D
