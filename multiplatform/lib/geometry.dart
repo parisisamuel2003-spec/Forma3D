@@ -54,28 +54,69 @@ class Model {
     }}
     return warnings;
   }
-  String dxf(){
+
+  /// R12 DXF in millimetres. Loose mode exposes each 3DFACE in model space.
+  /// Grouped mode retains one INSERT per piece, never a 3DSOLID.
+  String dxf({bool grouped=true}){
     final b=StringBuffer(); void pair(int k,Object v){b.writeln(k);b.writeln(v);}
     void sec(String n){pair(0,'SECTION');pair(2,n);}
     void end(){pair(0,'ENDSEC');}
-    sec('HEADER');pair(9,r'$ACADVER');pair(1,'AC1009');end();
-    sec('BLOCKS');
-    for(var i=0;i<pieces.length;i++){
-      final p=pieces[i],name='PECA_'+(i+1).toString().padLeft(3,'0');
-      pair(0,'BLOCK');pair(8,'0');pair(2,name);pair(70,0);pair(10,0);pair(20,0);pair(30,0);pair(3,name);pair(1,'');
-      final vs=p.vertices;
-      for(final f in p.faces){
-        for(var j=1;j<f.length-1;j++){
-          final ids=[f[0],f[j],f[j+1],f[j+1]];
-          pair(0,'3DFACE');pair(8,'0');
-          for(var k=0;k<4;k++){for(var q=0;q<3;q++){pair(10+q*10+k,vs[ids[k]][q]-p.origin[q]);}}
+    String layer(int i){
+      final label=pieces[i].name.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9_]'),'_');
+      final name='PECA_${(i+1).toString().padLeft(3,'0')}_$label';
+      return name.length>31?name.substring(0,31):name;
+    }
+    void face(Piece p,List<Vec> vs,List<int> ids,String layerName,int hidden){
+      pair(0,'3DFACE');pair(8,layerName);
+      for(var k=0;k<4;k++){
+        for(var q=0;q<3;q++){
+          pair(10+q*10+k,vs[ids[k]][q]-(grouped?p.origin[q]:0));
         }
       }
-      pair(0,'ENDBLK');pair(8,'0');
+      if(hidden!=0)pair(70,hidden);
+    }
+    void emit(Piece p,String layerName){
+      final vs=p.vertices;
+      for(final f in p.faces){
+        if(f.length==4){face(p,vs,f,layerName,0);continue;}
+        // DXF 3DFACE supports three or four vertices. Hide fan diagonals
+        // on circular caps, so wireframe views do not show false seams.
+        for(var j=1;j<f.length-1;j++){
+          final hidden=4|(j>1?1:0)|(j<f.length-2?8:0);
+          face(p,vs,[f[0],f[j],f[j+1],f[j+1]],layerName,hidden);
+        }
+      }
+    }
+    sec('HEADER');pair(9,r'$ACADVER');pair(1,'AC1009');end();
+    sec('TABLES');
+    pair(0,'TABLE');pair(2,'LTYPE');pair(70,1);
+    pair(0,'LTYPE');pair(2,'CONTINUOUS');pair(70,0);pair(3,'Solid line');
+    pair(72,65);pair(73,0);pair(40,0);
+    pair(0,'ENDTAB');
+    pair(0,'TABLE');pair(2,'LAYER');pair(70,pieces.length+1);
+    for(final name in ['0',for(var i=0;i<pieces.length;i++)layer(i)]){
+      pair(0,'LAYER');pair(2,name);pair(70,0);pair(62,7);pair(6,'CONTINUOUS');
+    }
+    pair(0,'ENDTAB');end();
+    sec('BLOCKS');
+    if(grouped){
+      for(var i=0;i<pieces.length;i++){
+        final name=layer(i);
+        pair(0,'BLOCK');pair(8,'0');pair(2,name);pair(70,0);
+        pair(10,0);pair(20,0);pair(30,0);pair(3,name);pair(1,'');
+        emit(pieces[i],'0');
+        pair(0,'ENDBLK');pair(8,'0');
+      }
     }
     end();sec('ENTITIES');
     for(var i=0;i<pieces.length;i++){
-      final p=pieces[i];pair(0,'INSERT');pair(8,'0');pair(2,'PECA_'+(i+1).toString().padLeft(3,'0'));pair(10,p.origin[0]);pair(20,p.origin[1]);pair(30,p.origin[2]);
+      final p=pieces[i];
+      if(grouped){
+        pair(0,'INSERT');pair(8,layer(i));pair(2,layer(i));
+        pair(10,p.origin[0]);pair(20,p.origin[1]);pair(30,p.origin[2]);
+      }else{
+        emit(p,layer(i));
+      }
     }
     end();pair(0,'EOF');return b.toString();
   }
