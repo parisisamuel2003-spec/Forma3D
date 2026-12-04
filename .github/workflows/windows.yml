@@ -37,6 +37,7 @@ jobs:
       - run: python -m py_compile app.py runtime.py vision.py
       - run: python -c "from engine import Spec,build,skp; s=Spec(); skp(s,build(s),'smoke.skp')"
   portable:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[full-offline]')
     needs: tests
     runs-on: windows-2022
     timeout-minutes: 25
@@ -59,7 +60,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   offline:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_offline
+    if: (github.event_name == 'workflow_dispatch' && inputs.build_offline) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[full-offline]'))
     needs: tests
     runs-on: windows-2022
     timeout-minutes: 120
@@ -82,11 +83,11 @@ jobs:
         shell: powershell
         run: .\build_offline.ps1
       - name: Disponibilizar instalador
-        if: inputs.upload_installer
+        if: (github.event_name == 'workflow_dispatch' && inputs.upload_installer) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[full-offline]'))
         uses: actions/upload-artifact@v4
         with:
           name: Forma3D-Offline-Windows
-          path: output/Forma3D_Offline.exe
+          path: output/Forma3D_Offline*
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
