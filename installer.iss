@@ -2,11 +2,11 @@
   #error Inno Setup 6.5.2 or newer is required for the single-file installer.
 #endif
 [Setup]
-AppId=Forma3D.Offline
+AppId=Forma3D.Offline.05
 AppName=Forma3D
-AppVersion=0.4.0
-DefaultDirName={localappdata}\Programs\Forma3D
-DefaultGroupName=Forma3D
+AppVersion=0.5.0
+DefaultDirName={localappdata}\Programs\Forma3D05
+DefaultGroupName=Forma3D 0.5
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -29,6 +29,6 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 Source: "dist\Forma3D\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
 Name: "{group}\Forma3D"; Filename: "{app}\Forma3D.exe"
-Name: "{autodesktop}\Forma3D"; Filename: "{app}\Forma3D.exe"
+Name: "{autodesktop}\Forma3D 0.5"; Filename: "{app}\Forma3D.exe"
 [Run]
 Filename: "{app}\Forma3D.exe"; Description: "Abrir Forma3D"; Flags: postinstall nowait skipifsilent

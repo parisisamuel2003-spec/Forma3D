@@ -11,7 +11,7 @@ def stop():
         except subprocess.TimeoutExpired: _process.kill()
 atexit.register(stop)
 
-MODEL='qwen3.5:4b-q4_K_M'
+MODEL='qwen3.5:9b-q4_K_M'
 def app_root():
     return Path(sys.executable).parent if getattr(sys,'frozen',False) else Path(__file__).parent
 def portable():
@@ -19,12 +19,12 @@ def portable():
 def paths():
     root=app_root()
     if portable():
-        root=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'Forma3D'/'local-ai'
+        root=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'Forma3D'/'local-ai-05'
     return root/'ai'/'ollama.exe',root/'models'
 def needs_setup():
     if not portable(): return False
     exe,models=paths()
-    return not exe.is_file() or not (models/'forma3d-model-ready').is_file()
+    return not exe.is_file() or not (models/'forma3d-model-9b-ready').is_file()
 def prepare_runtime(executable):
     if executable.is_file(): return
     executable.parent.parent.mkdir(parents=True,exist_ok=True)
@@ -83,5 +83,5 @@ def endpoint():
             subprocess.run([str(executable),'pull',MODEL],env=env,cwd=str(executable.parent),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=7200,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         except Exception:
             stop(); raise RuntimeError('Falha no download inicial do modelo local. Confira internet e espaço livre e tente novamente.')
-    if portable(): (models/'forma3d-model-ready').touch()
+    if portable(): (models/'forma3d-model-9b-ready').touch()
     return _url

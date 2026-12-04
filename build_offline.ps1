@@ -31,6 +31,15 @@ python -m PyInstaller --noconfirm --clean --onedir --windowed --name Forma3D --c
 Native-Ok
 $root = (Resolve-Path dist\Forma3D).Path
 $ai = Join-Path $root 'ai'
+$tess = Join-Path $root 'tessdata'
+New-Item -ItemType Directory -Force $tess | Out-Null
+foreach ($name in @('eng.traineddata','por.traineddata','LICENSE')) {
+  & curl.exe --fail --location --retry 3 --connect-timeout 30 --max-time 180 --output (Join-Path $tess $name) "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$name"
+  Native-Ok
+}
+$env:FORMA3D_TESSDATA = $tess
+python -c "from PIL import Image,ImageDraw,ImageFont; from vision import offline_ocr; im=Image.new('RGB',(1000,400),'white'); ImageDraw.Draw(im).text((100,100),'1200 mm',font=ImageFont.truetype('arial.ttf',64),fill='black'); assert '1200' in offline_ocr(im), 'OCR smoke failed'"
+Native-Ok
 $env:OLLAMA_MODELS = Join-Path $root 'models'
 $env:OLLAMA_HOST = '127.0.0.1:11435'
 $env:OLLAMA_NO_CLOUD = '1'
@@ -78,11 +87,11 @@ try {
     try { Invoke-RestMethod 'http://127.0.0.1:11435/api/tags' -TimeoutSec 2 | Out-Null; $ready=$true; break } catch { Start-Sleep 2 }
   }
   if (!$ready) { throw 'Motor local não iniciou' }
-  Write-Host 'Baixando modelo Qwen3.5 4B.'
-  & $exe pull qwen3.5:4b-q4_K_M
+  Write-Host 'Baixando modelo Qwen3.5 9B.'
+  & $exe pull qwen3.5:9b-q4_K_M
   Native-Ok
   $tags = Invoke-RestMethod 'http://127.0.0.1:11435/api/tags'
-  if (!($tags.models | Where-Object { $_.name -ieq 'qwen3.5:4b-q4_K_M' })) { throw 'Modelo ausente' }
+  if (!($tags.models | Where-Object { $_.name -ieq 'qwen3.5:9b-q4_K_M' })) { throw 'Modelo ausente' }
   $tags | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $root 'modelo.json')
   $env:FORMA3D_BUILD_API = 'http://127.0.0.1:11435'
   python -c "import os, vision; from PIL import Image,ImageDraw,ImageFont; from engine import parse_geometry,skp,dxf; vision.endpoint=lambda:os.environ['FORMA3D_BUILD_API']; im=Image.new('RGB',(1000,700),'white'); d=ImageDraw.Draw(im); font=ImageFont.truetype('arial.ttf',32); d.rectangle((200,120,800,420),outline='black',width=3); d.text((330,65),'1200 mm',font=font,fill='black'); d.text((35,250),'600 mm',font=font,fill='black'); d.rectangle((200,510,800,519),outline='black',width=2); d.text((350,530),'18 mm',font=font,fill='black'); d.text((200,5),'PAINEL - uma chapa retangular',font=font,fill='black'); d.text((200,430),'VISTA SUPERIOR',font=font,fill='black'); d.text((200,590),'VISTA FRONTAL',font=font,fill='black'); data=vision.analyze(im,'',''); s,p,q,w=parse_geometry(data); assert s is not None and len(p)==1 and all(abs(a-b)<0.5 for a,b in zip(p[0].size,(1200,600,18))); skp(s,p,'ai_smoke.skp'); dxf(s,p,'ai_smoke.dxf',faces=True)"
@@ -129,7 +138,7 @@ try {
     Write-Warning 'Inno Setup nao criou log; a falha pode ter ocorrido antes da inicializacao do instalador.'
   }
 }
-foreach ($required in @('Forma3D.exe','ai\ollama.exe','models\manifests','models\blobs')) {
+foreach ($required in @('Forma3D.exe','ai\ollama.exe','models\manifests','models\blobs','tessdata\eng.traineddata','tessdata\por.traineddata')) {
   if (!(Test-Path (Join-Path $installed $required))) { throw "Componente ausente apos instalar: $required" }
 }
 if (Test-Path (Join-Path $installed 'bootstrap.flag')) { throw 'Instalacao nao e offline' }

@@ -50,4 +50,29 @@ class Tests(unittest.TestCase):
         data['overall_mm']=[1300,600,750]
         with self.assertRaises(ValueError): parse_geometry(data)
         data['questions']=['Qual a espessura?']; self.assertIsNone(parse_geometry(data)[0])
+    def test_staged_analysis(self):
+        from unittest.mock import patch
+        from PIL import Image
+        import vision
+        facts={'views':['superior'],'dimensions':['1200 x 600 x 18 mm'],'components':['chapa'],'uncertainties':[]}
+        model={'unit':'mm','questions':[],'warnings':[],'overall_mm':[1200,600,18],
+               'pieces':[{'name':'Painel','shape':'box','origin_mm':[0,0,0],'size_mm':[1200,600,18]}]}
+        with patch('vision.offline_ocr',return_value='1200 mm'),patch('vision._chat',side_effect=[facts,model]) as chat:
+            self.assertEqual(len(parse_geometry(vision.analyze(Image.new('RGB',(50,50)),'',''))[1]),1)
+            self.assertEqual(chat.call_count,2)
+        invalid=dict(model,overall_mm=[1300,600,18])
+        with patch('vision.offline_ocr',return_value='1200 mm'),patch('vision._chat',side_effect=[facts,invalid,model]) as chat:
+            self.assertEqual(parse_geometry(vision.analyze(Image.new('RGB',(50,50)),'',''))[0].largura,120)
+            self.assertEqual(chat.call_count,3)
+    def test_staged_questions(self):
+        from unittest.mock import patch
+        from PIL import Image
+        import vision
+        facts={'views':[],'dimensions':[],'components':[],'uncertainties':['Espessura?']}
+        missing={'unit':'mm','questions':['Qual a espessura?'],'warnings':[],'overall_mm':[],'pieces':[]}
+        with patch('vision.offline_ocr',side_effect=RuntimeError('ausente')),patch('vision._chat',side_effect=[facts,missing]):
+            data=vision.analyze(Image.new('RGB',(50,50)),'','')
+            self.assertIsNone(parse_geometry(data)[0])
+            self.assertTrue(data['warnings'])
 if __name__=='__main__':unittest.main()
+
