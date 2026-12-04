@@ -10,7 +10,7 @@ from drawing import shapes,fit,pdf
 
 class App(tk.Tk):
     def __init__(self):
-        super().__init__(); self.title('Forma3D | Studio de mobiliário'); self.geometry('1180x790'); self.minsize(920,680); self.configure(bg='#eef1f5'); self.path=None; self.im=None; self.parts=[]; self.spec=None; self.yaw=.65; self.pitch=.38; self.last=None; self.busy=False
+        super().__init__(); self.title('Forma3D | Studio de mobiliário'); self.geometry('1180x790'); self.minsize(920,680); self.configure(bg='#eef1f5'); self.path=None; self.im=None; self.parts=[]; self.spec=None; self.yaw=.65; self.pitch=.38; self.last=None; self.busy=False; self.reference_revision=0; self.analysis_revision=0
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')])
         header=ttk.Frame(self,padding=(20,12)); header.pack(fill='x'); ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left'); ttk.Label(header,text='STUDIO DE MOBILIÁRIO / 0.2').pack(side='left',padx=18); ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right'); ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=8)
         main=ttk.Panedwindow(self,orient='horizontal'); main.pack(fill='both',expand=True,padx=18,pady=(0,8)); leftwrap=ttk.Frame(main,padding=5); right=ttk.Frame(main,padding=10); main.add(leftwrap,weight=0); main.add(right,weight=1); scroll=tk.Canvas(leftwrap,width=370,bg='#eef1f5',highlightthickness=0); bar=ttk.Scrollbar(leftwrap,orient='vertical',command=scroll.yview); scroll.configure(yscrollcommand=bar.set); bar.pack(side='right',fill='y'); scroll.pack(side='left',fill='both',expand=True); left=ttk.Frame(scroll,padding=5); win=scroll.create_window(0,0,window=left,anchor='nw'); left.bind('<Configure>',lambda e:scroll.configure(scrollregion=scroll.bbox('all'))); scroll.bind('<Configure>',lambda e:scroll.itemconfigure(win,width=e.width))
@@ -26,13 +26,20 @@ class App(tk.Tk):
         self.notes=tk.Text(right,height=4,wrap='word',font=('Segoe UI',10),relief='flat'); self.notes.pack(fill='x',pady=8); self.note('Escolha uma imagem ou edite os parâmetros manualmente. A IA só sugere medidas; confira antes de exportar. Arraste o modelo para girar.')
         rr=ttk.Frame(right); rr.pack(fill='x'); self.format=tk.StringVar(value='SKP moderno'); ttk.Combobox(rr,values=['SKP moderno','SKP legado','DXF 3D','DXF 2D','STL','PDF vistas','CSV peças','Pacote completo'],textvariable=self.format,state='readonly',width=19).pack(side='left'); ttk.Button(rr,text='Exportar',style='Accent.TButton',command=self.export).pack(side='left',padx=8); self.status=tk.StringVar(value='Pronto • IA local opcional'); ttk.Label(self,textvariable=self.status,padding=(20,6)).pack(fill='x')
         for v in [*self.vars.values(),self.fundo]: v.trace_add('write',self.changed)
-    def changed(self,*args): self.confirm.set(False)
+    def clear_model(self):
+        self.parts=[]; self.spec=None; self.confirm.set(False); self.render()
+    def changed(self,*args):
+        self.analysis_revision+=1; self.clear_model()
     def note(self,t): self.notes.delete('1.0','end'); self.notes.insert('1.0',t)
     def select(self):
         f=filedialog.askopenfilename(filetypes=[('Referências','*.png *.jpg *.jpeg *.webp *.bmp *.pdf')])
         if f: self.path=f; self.page.set('1'); self.refresh_reference()
     def refresh_reference(self):
         if not self.path:return
+        self.reference_revision+=1; self.analysis_revision+=1; self.clear_model(); self.im=None
+        self.note('Nova referência. Analise a imagem ou preencha os parâmetros novamente.')
+        for v in self.vars.values(): v.set('')
+        self.fundo.set(False)
         try:
             self.im,self.text,n=load_reference(self.path,int(self.page.get())-1); im=self.im.copy(); im.thumbnail((310,105)); self.thumb=ImageTk.PhotoImage(im); self.ref.delete('all'); self.ref.create_image(160,56,image=self.thumb); self.status.set(f'Referência: {Path(self.path).name} • {n} página(s)'); self.confirm.set(False)
         except Exception as e: self.im=None; self.error(e)
@@ -40,24 +47,38 @@ class App(tk.Tk):
     def run_ai(self):
         if self.busy:return
         if self.im is None: return self.error('Selecione uma imagem ou PDF primeiro.')
-        im=self.im.copy(); text=self.text; ins=self.instructions.get('1.0','end').strip(); self.busy=True; self.ai_btn.state(['disabled']); self.status.set('IA local analisando a referência…')
+        im=self.im.copy(); text=self.text; ins=self.instructions.get('1.0','end').strip(); self.clear_model(); revision=self.analysis_revision; self.busy=True; self.ai_btn.state(['disabled']); self.status.set('IA local analisando a referência…')
         def job():
-            try: data=analyze(im,text,ins); self.after(0,lambda:self.ai_result(data))
-            except Exception as e: msg=str(e); self.after(0,lambda:self.ai_error(msg))
+            try: data=analyze(im,text,ins); self.after(0,lambda:self.ai_result(data,revision))
+            except Exception as e: msg=str(e); self.after(0,lambda:self.ai_error(msg,revision))
         threading.Thread(target=job,daemon=True).start()
-    def ai_error(self,msg): self.busy=False; self.ai_btn.state(['!disabled']); self.error('Falha na IA local. Confira a instalação do motor e do modelo.\n'+msg)
-    def ai_result(self,data):
+    def ai_error(self,msg,revision):
+        self.busy=False; self.ai_btn.state(['!disabled'])
+        if revision!=self.analysis_revision: return
+        self.clear_model(); self.note('A análise falhou. Nenhum modelo foi gerado.')
+        self.error('Falha na IA local. Confira a instalação do motor e do modelo.\n'+msg)
+    def ai_result(self,data,revision):
         self.busy=False; self.ai_btn.state(['!disabled']); missing=[]
+        if revision!=self.analysis_revision: return
+        if data.get('tipo') not in TYPES:
+            for v in self.vars.values(): v.set('')
+            self.clear_model(); self.note('Geometria ainda não suportada. '+str(data.get('observacoes',''))); self.status.set('Móvel não suportado; nenhum modelo gerado.'); return
         for k,v in self.vars.items():
             val=data.get(k); v.set('' if val is None else str(val))
             if val is None: missing.append(k)
         self.fundo.set(data.get('fundo') is True); self.confirm.set(False); self.note('Sugestão da IA — revise todos os campos. '+str(data.get('observacoes',''))+'\nPendentes: '+(', '.join(missing) or 'nenhum campo vazio')+ ('; fundo não confirmado' if data.get('fundo') is None else '')); self.status.set('Análise concluída; confirmação necessária.')
+        if not missing:
+            try:
+                s=self.read_spec(); self.parts=build(s); self.spec=s; self.render()
+            except (ValueError,TypeError) as e:
+                self.clear_model(); self.status.set('Parâmetros inválidos; corrija antes de gerar.'); self.notes.insert('end','\n'+str(e))
     def read_spec(self):
         data={k:v.get() for k,v in self.vars.items()}
         for k in ('largura','altura','profundidade','espessura'): data[k]=float(data[k].replace(',','.'))
         for k in ('prateleiras','colunas','gavetas','portas'): data[k]=int(data[k])
         return Spec(**data,fundo=self.fundo.get())
     def generate(self):
+        self.parts=[]; self.spec=None; self.render()
         try:
             s=self.read_spec(); p=build(s); self.spec=s; self.parts=p; self.render(); self.status.set(f'{len(p)} peças • {s.largura:g} × {s.altura:g} × {s.profundidade:g} cm'); return True
         except Exception as e: self.error(e); return False
@@ -86,6 +107,7 @@ class App(tk.Tk):
             self.fundo.set(s.fundo);self.generate();self.confirm.set(False)
         except Exception as e:self.error(e)
     def export(self):
+        if self.busy: return self.error('A análise ainda está em andamento.')
         if not self.confirm.get(): return self.error('Confirme as medidas e hipóteses antes de exportar.')
         if not self.generate():return
         folder=filedialog.askdirectory(title='Pasta de saída')
