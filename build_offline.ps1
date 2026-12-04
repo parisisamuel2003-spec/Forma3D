@@ -94,27 +94,62 @@ if (Test-Path (Join-Path $root 'bootstrap.flag')) { throw 'Pacote offline nao po
 Copy-Item README.md (Join-Path $root 'LEIA-ME.txt')
 $payloadBytes = (Get-ChildItem -LiteralPath $root -Recurse -File | Measure-Object -Property Length -Sum).Sum
 Write-Host "Tamanho do pacote antes da compressao: $payloadBytes bytes"
-Write-Host 'Compactando instalador offline.'
-& $iscc installer.iss
-if ($LASTEXITCODE -ne 0) {
-  # Windows single executable format has a ~4 GiB ceiling.
-  Write-Host 'Instalador unico falhou; tentando pacote local em volumes, sem download posterior.'
-  Remove-Item output\Forma3D_Offline* -Force -ErrorAction SilentlyContinue
-  & $iscc /DSpanPayload=1 installer.iss
-  Native-Ok
-}
+Write-Host 'Compactando instalador offline em volumes locais.'
+# Keep the executable small; all BIN slices are supplied alongside it.
+# Never reuse stale installer files from an earlier build.
+Remove-Item output\Forma3D_Offline* -Force -ErrorAction SilentlyContinue
+& $iscc /DSpanPayload=1 installer.iss
+Native-Ok
 $installer = Get-Item output\Forma3D_Offline.exe
-Write-Host "Instalador: $($installer.FullName) ($($installer.Length) bytes)"
-Get-ChildItem output\Forma3D_Offline* -File | Get-FileHash -Algorithm SHA256 | Format-List
-$installed = Join-Path $env:TEMP 'Forma3D-Offline-Verify'
-$install = Start-Process -FilePath $installer.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR="'+$installed+'"') -Wait -PassThru
-if ($install.ExitCode -ne 0) { throw "Instalacao de teste falhou: $($install.ExitCode)" }
+$volumes = @(Get-ChildItem output\Forma3D_Offline*.bin -File | Sort-Object Name)
+if ($volumes.Count -eq 0) { throw 'Instalador em volumes sem arquivos BIN' }
+$packageFiles = @($installer) + $volumes
+foreach ($file in $packageFiles) {
+  if ($file.Length -le 0 -or $file.Length -gt 2100000000) { throw "Tamanho invalido: $($file.Name) ($($file.Length) bytes)" }
+  Write-Host "Pacote: $($file.Name) ($($file.Length) bytes)"
+}
+$hashes = foreach ($file in $packageFiles) {
+  $hash = Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256
+  "$($hash.Hash.ToLowerInvariant())  $($file.Name)"
+}
+$hashes | Set-Content output\Forma3D_Offline_SHA256.txt -Encoding ASCII
+$hashes | ForEach-Object { Write-Host $_ }
+$installed = Join-Path $env:TEMP ('Forma3D-Offline-Verify-' + [guid]::NewGuid().ToString('N'))
+$installLog = Join-Path $env:TEMP ('Forma3D-Install-' + [guid]::NewGuid().ToString('N') + '.log')
+$installArgs = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="{0}" /LOG="{1}"' -f $installed,$installLog
+try {
+  $install = Start-Process -FilePath $installer.FullName -WorkingDirectory $installer.DirectoryName -ArgumentList $installArgs -Wait -PassThru
+  if ($install.ExitCode -ne 0) { throw "Instalacao de teste falhou: $($install.ExitCode)" }
+} finally {
+  if (Test-Path -LiteralPath $installLog) {
+    Write-Host '--- Log do instalador (ultimas 200 linhas) ---'
+    Get-Content -LiteralPath $installLog -Tail 200 | ForEach-Object { Write-Host $_ }
+  } else {
+    Write-Warning 'Inno Setup nao criou log; a falha pode ter ocorrido antes da inicializacao do instalador.'
+  }
+}
 foreach ($required in @('Forma3D.exe','ai\ollama.exe','models\manifests','models\blobs')) {
   if (!(Test-Path (Join-Path $installed $required))) { throw "Componente ausente apos instalar: $required" }
 }
 if (Test-Path (Join-Path $installed 'bootstrap.flag')) { throw 'Instalacao nao e offline' }
-$program = Start-Process -FilePath (Join-Path $installed 'Forma3D.exe') -PassThru
+# Verify installed model blobs and manifests match the payload that passed inference.
+foreach ($file in (Get-ChildItem (Join-Path $root 'models') -Recurse -File)) {
+  $relative = $file.FullName.Substring($root.Length + 1)
+  $target = Join-Path $installed $relative
+  if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Arquivo do modelo ausente: $relative" }
+  if ((Get-Item -LiteralPath $target).Length -ne $file.Length) { throw "Tamanho do modelo divergente: $relative" }
+  if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) { throw "Checksum do modelo divergente: $relative" }
+}
+$program = Start-Process -FilePath (Join-Path $installed 'Forma3D.exe') -WorkingDirectory $installed -PassThru
 Start-Sleep -Seconds 8
-if ($program.HasExited) { throw 'Aplicativo instalado encerrou inesperadamente' }
+if ($program.HasExited) { throw "Aplicativo instalado encerrou inesperadamente: $($program.ExitCode)" }
 Stop-Process -Id $program.Id -Force
-Write-Host 'Instalacao e abertura do aplicativo verificadas.'
+@'
+Forma3D - instalador completo offline para Windows x64
+Extraia TODO o ZIP do GitHub para uma unica pasta.
+Mantenha Forma3D_Offline.exe e TODOS os arquivos .bin juntos.
+Execute Forma3D_Offline.exe; nao execute ou extraia os .bin separadamente.
+O motor e o modelo de IA ja estao incluidos; a instalacao nao exige internet.
+O arquivo SHA256.txt da distribuicao permite conferir a integridade do EXE e dos volumes.
+'@ | Set-Content output\Forma3D_Offline_LEIA-ME.txt -Encoding UTF8
+Write-Host 'Instalacao, integridade do modelo e abertura do aplicativo verificadas.'
