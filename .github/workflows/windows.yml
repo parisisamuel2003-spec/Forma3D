@@ -34,7 +34,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.build_offline
     needs: tests
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
