@@ -32,6 +32,29 @@ jobs:
           cp /tmp/forma3d-pubspec.yaml pubspec.yaml
           rm -f test/widget_test.dart
           flutter pub get
+      - name: Align Android compile SDK for file picker
+        run: |
+          sdkmanager "platforms;android-36"
+          python - <<'PY'
+          import json, re
+          from pathlib import Path
+          from urllib.parse import urlparse, unquote
+          cfg = Path('.dart_tool/package_config.json').resolve()
+          packages = json.loads(cfg.read_text())['packages']
+          uri = next(p['rootUri'] for p in packages if p['name'] == 'file_picker')
+          root = Path(unquote(urlparse(uri).path)) if uri.startswith('file:') else (cfg.parent / unquote(uri)).resolve()
+          paths = list((root / 'android').glob('build.gradle*'))
+          assert paths, 'file_picker Android Gradle configuration missing'
+          changed = 0
+          for path in paths:
+              original = path.read_text()
+              updated, count = re.subn(r'(\bcompileSdk(?:Version)?\s*(?:=\s*)?)(\d+)', lambda m: m[1] + str(max(36, int(m[2]))), original)
+              if count:
+                  path.write_text(updated)
+                  changed += count
+          assert changed, 'Could not locate file_picker compileSdk declaration'
+          print('file_picker compileSdk aligned to at least 36')
+          PY
       - name: Analyze and test
         run: |
           flutter analyze --no-fatal-infos --no-fatal-warnings
