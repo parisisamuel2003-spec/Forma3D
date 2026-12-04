@@ -35,6 +35,7 @@ jobs:
           cp /tmp/forma3d-pubspec.yaml pubspec.yaml
           rm -f test/widget_test.dart
           flutter pub get
+          python -c "from pathlib import Path; p=Path('android/app/src/main/AndroidManifest.xml'); s=p.read_text(); s=s if 'android.permission.INTERNET' in s else s.replace('<application', '<uses-permission android:name=\"android.permission.INTERNET\" />\\n    <application', 1); p.write_text(s)"
       - name: Align Android compile SDK for file picker
         run: |
           python - <<'PY'
