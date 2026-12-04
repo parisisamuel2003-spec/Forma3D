@@ -17,6 +17,12 @@ class Tests(unittest.TestCase):
     def test_reject(self):
         with self.assertRaises(ValueError):build(Spec(largura=1))
         with self.assertRaises(ValueError):build(Spec(tipo='gaveteiro',prateleiras=0,colunas=3,gavetas=8))
+    def test_invalid_thickness(self):
+        for t in (0.05,65):
+            with self.assertRaises(ValueError): build(Spec(tipo='mesa',prateleiras=0,largura=198,altura=110,profundidade=45,espessura=t))
+    def test_vision_schema_can_reject_unsupported(self):
+        from vision import FIELDS
+        self.assertIn('nao_suportado',FIELDS['tipo']['enum'])
     def test_export(self):
         import ezdxf
         s=Spec();p=build(s)
