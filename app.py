@@ -4,7 +4,7 @@ import threading, json, math
 from pathlib import Path
 from dataclasses import asdict
 from PIL import ImageTk
-from engine import Spec, TYPES, build, skp, dxf, stl, cutlist
+from engine import Spec, TYPES, build, skp, dxf, stl, cutlist, parse_geometry, geometry_json
 from vision import load_reference, analyze
 from drawing import shapes,fit,pdf
 
@@ -12,19 +12,19 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title('Forma3D | Studio de mobiliário'); self.geometry('1180x790'); self.minsize(920,680); self.configure(bg='#eef1f5'); self.path=None; self.im=None; self.parts=[]; self.spec=None; self.yaw=.65; self.pitch=.38; self.last=None; self.busy=False; self.reference_revision=0; self.analysis_revision=0
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')])
-        header=ttk.Frame(self,padding=(20,12)); header.pack(fill='x'); ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left'); ttk.Label(header,text='STUDIO DE MOBILIÁRIO / 0.2').pack(side='left',padx=18); ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right'); ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=8)
+        header=ttk.Frame(self,padding=(20,12)); header.pack(fill='x'); ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left'); ttk.Label(header,text='STUDIO DE MOBILIÁRIO / 0.4').pack(side='left',padx=18); ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right'); ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=8)
         main=ttk.Panedwindow(self,orient='horizontal'); main.pack(fill='both',expand=True,padx=18,pady=(0,8)); leftwrap=ttk.Frame(main,padding=5); right=ttk.Frame(main,padding=10); main.add(leftwrap,weight=0); main.add(right,weight=1); scroll=tk.Canvas(leftwrap,width=370,bg='#eef1f5',highlightthickness=0); bar=ttk.Scrollbar(leftwrap,orient='vertical',command=scroll.yview); scroll.configure(yscrollcommand=bar.set); bar.pack(side='right',fill='y'); scroll.pack(side='left',fill='both',expand=True); left=ttk.Frame(scroll,padding=5); win=scroll.create_window(0,0,window=left,anchor='nw'); left.bind('<Configure>',lambda e:scroll.configure(scrollregion=scroll.bbox('all'))); scroll.bind('<Configure>',lambda e:scroll.itemconfigure(win,width=e.width))
         ttk.Label(left,text='01  Referência').pack(anchor='w'); self.ref=tk.Canvas(left,width=320,height=112,bg='white',highlightthickness=0); self.ref.pack(fill='x',pady=5); self.ref.create_text(160,56,text='Nenhuma imagem selecionada',fill='#607085')
         r=ttk.Frame(left); r.pack(fill='x'); ttk.Button(r,text='Imagem / PDF',command=self.select).pack(side='left'); self.page=tk.StringVar(value='1'); ttk.Label(r,text='Pág.').pack(side='left',padx=(8,3)); ttk.Entry(r,textvariable=self.page,width=4).pack(side='left'); ttk.Button(r,text='Ver',command=self.refresh_reference).pack(side='left',padx=3)
-        ttk.Label(left,text='Instruções e medidas adicionais').pack(anchor='w',pady=(7,2)); self.instructions=tk.Text(left,height=2,width=38,font=('Segoe UI',10),wrap='word',relief='flat'); self.instructions.pack(fill='x'); self.ai_btn=ttk.Button(left,text='Analisar imagem com IA local',style='Accent.TButton',command=self.run_ai); self.ai_btn.pack(fill='x',pady=6)
-        ttk.Label(left,text='02  Conferir parâmetros (cm)').pack(anchor='w',pady=(6,3)); form=ttk.Frame(left); form.pack(fill='x'); self.vars={}; defaults=asdict(Spec()); labels={'tipo':'Tipo','largura':'Largura','altura':'Altura','profundidade':'Profundidade','espessura':'Espessura','prateleiras':'Prateleiras / coluna','colunas':'Colunas','gavetas':'Gavetas (total)','portas':'Portas (total)','material':'Material'}
+        ttk.Label(left,text='Instruções / medidas adicionais (opcional)').pack(anchor='w',pady=(7,2)); self.instructions=tk.Text(left,height=2,width=38,font=('Segoe UI',10),wrap='word',relief='flat'); self.instructions.pack(fill='x'); self.ai_btn=ttk.Button(left,text='Gerar 3D com IA local',style='Accent.TButton',command=self.run_ai); self.ai_btn.pack(fill='x',pady=6)
+        ttk.Label(left,text='02  Modelagem manual alternativa (cm)').pack(anchor='w',pady=(6,3)); form=ttk.Frame(left); form.pack(fill='x'); self.vars={}; defaults=asdict(Spec()); labels={'tipo':'Tipo','largura':'Largura','altura':'Altura','profundidade':'Profundidade','espessura':'Espessura','prateleiras':'Prateleiras / coluna','colunas':'Colunas','gavetas':'Gavetas (total)','portas':'Portas (total)','material':'Material'}
         for i,(k,label) in enumerate(labels.items()):
             row=i//2*2; col=i%2; ttk.Label(form,text=label).grid(row=row,column=col,sticky='w',padx=3); self.vars[k]=tk.StringVar(value=str(defaults[k])); vals=TYPES if k=='tipo' else ['MDF branco','MDF grafite','MDF cinza','Madeira'] if k=='material' else None
             ent=ttk.Combobox(form,textvariable=self.vars[k],values=vals,width=16,state='readonly' if k=='tipo' else 'normal') if vals else ttk.Entry(form,textvariable=self.vars[k],width=18); ent.grid(row=row+1,column=col,sticky='ew',padx=3,pady=(0,3)); form.columnconfigure(col,weight=1)
-        self.fundo=tk.BooleanVar(value=True); ttk.Checkbutton(form,text='Com fundo',variable=self.fundo).grid(row=11,column=1,sticky='w'); self.confirm=tk.BooleanVar(value=False); ttk.Checkbutton(left,text='Conferi as medidas e hipóteses',variable=self.confirm).pack(anchor='w'); ttk.Button(left,text='Gerar modelo 3D',style='Accent.TButton',command=self.generate).pack(fill='x',pady=5)
+        self.fundo=tk.BooleanVar(value=True); ttk.Checkbutton(form,text='Com fundo',variable=self.fundo).grid(row=11,column=1,sticky='w'); self.confirm=tk.BooleanVar(value=False); ttk.Checkbutton(left,text='Conferi as medidas e hipóteses',variable=self.confirm).pack(anchor='w'); ttk.Button(left,text='Gerar modelo manual',style='Accent.TButton',command=self.generate).pack(fill='x',pady=5)
         ttk.Label(right,text='03  Modelo e exportação').pack(anchor='w'); self.canvas=tk.Canvas(right,bg='#ffffff',highlightthickness=0); self.canvas.pack(fill='both',expand=True,pady=6); self.canvas.bind('<Configure>',lambda e:self.render()); self.canvas.bind('<ButtonPress-1>',self.drag_start); self.canvas.bind('<B1-Motion>',self.drag); self.hide=tk.BooleanVar(); rr=ttk.Frame(right); rr.pack(fill='x'); ttk.Checkbutton(rr,text='Ocultar frentes',variable=self.hide,command=self.render).pack(side='left'); ttk.Button(rr,text='Isométrica',command=lambda:self.view(.65,.38)).pack(side='right'); ttk.Button(rr,text='Superior',command=lambda:self.view(0,math.pi/2)).pack(side='right'); ttk.Button(rr,text='Frontal',command=lambda:self.view(0,0)).pack(side='right')
-        self.notes=tk.Text(right,height=4,wrap='word',font=('Segoe UI',10),relief='flat'); self.notes.pack(fill='x',pady=8); self.note('Escolha uma imagem ou edite os parâmetros manualmente. A IA só sugere medidas; confira antes de exportar. Arraste o modelo para girar.')
-        rr=ttk.Frame(right); rr.pack(fill='x'); self.format=tk.StringVar(value='SKP moderno'); ttk.Combobox(rr,values=['SKP moderno','SKP legado','DXF 3D','DXF 2D','STL','PDF vistas','CSV peças','Pacote completo'],textvariable=self.format,state='readonly',width=19).pack(side='left'); ttk.Button(rr,text='Exportar',style='Accent.TButton',command=self.export).pack(side='left',padx=8); self.status=tk.StringVar(value='Pronto • IA local opcional'); ttk.Label(self,textvariable=self.status,padding=(20,6)).pack(fill='x')
+        self.notes=tk.Text(right,height=4,wrap='word',font=('Segoe UI',10),relief='flat'); self.notes.pack(fill='x',pady=8); self.note('Importe um desenho cotado e clique em Gerar 3D com IA local. Medidas adicionais são opcionais. Confira o modelo antes de exportar.')
+        rr=ttk.Frame(right); rr.pack(fill='x'); self.format=tk.StringVar(value='SKP moderno'); ttk.Combobox(rr,values=['SKP moderno','SKP legado','DXF faces','DXF 3D','DXF 2D','STL','PDF vistas','CSV peças','Pacote completo'],textvariable=self.format,state='readonly',width=19).pack(side='left'); ttk.Button(rr,text='Exportar',style='Accent.TButton',command=self.export).pack(side='left',padx=8); self.status=tk.StringVar(value='Pronto • IA local opcional'); ttk.Label(self,textvariable=self.status,padding=(20,6)).pack(fill='x')
         for v in [*self.vars.values(),self.fundo]: v.trace_add('write',self.changed)
     def clear_model(self):
         self.parts=[]; self.spec=None; self.confirm.set(False); self.render()
@@ -47,7 +47,7 @@ class App(tk.Tk):
     def run_ai(self):
         if self.busy:return
         if self.im is None: return self.error('Selecione uma imagem ou PDF primeiro.')
-        im=self.im.copy(); text=self.text; ins=self.instructions.get('1.0','end').strip(); self.clear_model(); revision=self.analysis_revision; self.busy=True; self.ai_btn.state(['disabled']); self.status.set('IA local analisando a referência…')
+        im=self.im.copy(); text=self.text; ins=self.instructions.get('1.0','end').strip(); self.clear_model(); revision=self.analysis_revision; self.busy=True; self.ai_btn.state(['disabled']); self.status.set('Qwen3.5 4B analisando o desenho localmente…')
         def job():
             try: data=analyze(im,text,ins); self.after(0,lambda:self.ai_result(data,revision))
             except Exception as e: msg=str(e); self.after(0,lambda:self.ai_error(msg,revision))
@@ -58,20 +58,20 @@ class App(tk.Tk):
         self.clear_model(); self.note('A análise falhou. Nenhum modelo foi gerado.')
         self.error('Falha na IA local. Confira a instalação do motor e do modelo.\n'+msg)
     def ai_result(self,data,revision):
-        self.busy=False; self.ai_btn.state(['!disabled']); missing=[]
+        self.busy=False; self.ai_btn.state(['!disabled'])
         if revision!=self.analysis_revision: return
-        if data.get('tipo') not in TYPES:
-            for v in self.vars.values(): v.set('')
-            self.clear_model(); self.note('Geometria ainda não suportada. '+str(data.get('observacoes',''))); self.status.set('Móvel não suportado; nenhum modelo gerado.'); return
-        for k,v in self.vars.items():
-            val=data.get(k); v.set('' if val is None else str(val))
-            if val is None: missing.append(k)
-        self.fundo.set(data.get('fundo') is True); self.confirm.set(False); self.note('Sugestão da IA — revise todos os campos. '+str(data.get('observacoes',''))+'\nPendentes: '+(', '.join(missing) or 'nenhum campo vazio')+ ('; fundo não confirmado' if data.get('fundo') is None else '')); self.status.set('Análise concluída; confirmação necessária.')
-        if not missing:
-            try:
-                s=self.read_spec(); self.parts=build(s); self.spec=s; self.render()
-            except (ValueError,TypeError) as e:
-                self.clear_model(); self.status.set('Parâmetros inválidos; corrija antes de gerar.'); self.notes.insert('end','\n'+str(e))
+        try:
+            spec,parts,questions,warnings=parse_geometry(data)
+            if questions:
+                self.clear_model(); self.note('Informações necessárias:\n'+'\n'.join(questions)+'\n'+'\n'.join(warnings)); self.status.set('Responda nas instruções e gere novamente.'); return
+            self.spec=spec; self.parts=parts; self.confirm.set(False); self.render()
+            overlaps=[]
+            for i,p in enumerate(parts):
+                for q in parts[i+1:]:
+                    if all(min(p.xyz[k]+p.size[k],q.xyz[k]+q.size[k])-max(p.xyz[k],q.xyz[k])>0.01 for k in range(3)): overlaps.append(p.name+' / '+q.name)
+            self.note('Modelo gerado automaticamente. Confira as cotas e a geometria.\n'+'\n'.join(warnings)+('\nPossíveis interferências (caixas envolventes): '+', '.join(overlaps[:10]) if overlaps else ''))
+            self.status.set(f'{len(parts)} peças • {spec.largura:g} × {spec.altura:g} × {spec.profundidade:g} cm')
+        except Exception as e: self.clear_model(); self.error(e)
     def read_spec(self):
         data={k:v.get() for k,v in self.vars.items()}
         for k in ('largura','altura','profundidade','espessura'): data[k]=float(data[k].replace(',','.'))
@@ -95,25 +95,33 @@ class App(tk.Tk):
     def view(self,y,p):self.yaw=y;self.pitch=p;self.render()
     def save_project(self):
         try:
-            s=self.read_spec();s.validate(); f=filedialog.asksaveasfilename(defaultextension='.json',filetypes=[('Projeto Forma3D','*.json')])
-            if f: Path(f).write_text(json.dumps(asdict(s),ensure_ascii=False,indent=2),encoding='utf8');self.status.set('Projeto salvo')
+            s=self.spec if self.spec is not None else self.read_spec(); data=geometry_json(s,self.parts) if s.tipo=='personalizado' else asdict(s); f=filedialog.asksaveasfilename(defaultextension='.json',filetypes=[('Projeto Forma3D','*.json')])
+            if f: Path(f).write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf8');self.status.set('Projeto salvo')
         except Exception as e:self.error(e)
     def open_project(self):
         f=filedialog.askopenfilename(filetypes=[('Projeto Forma3D','*.json')])
         if not f:return
         try:
-            s=Spec(**json.loads(Path(f).read_text(encoding='utf8')));s.validate()
+            data=json.loads(Path(f).read_text(encoding='utf8'))
+            if 'pieces' in data:
+                spec,parts,questions,warnings=parse_geometry(data)
+                if questions: raise ValueError('Projeto incompleto.')
+                self.analysis_revision+=1; self.spec=spec;self.parts=parts;self.confirm.set(False);self.render();self.note('Projeto de peças individuais aberto.');return
+            s=Spec(**data);s.validate()
             for k,v in self.vars.items():v.set(str(getattr(s,k)))
             self.fundo.set(s.fundo);self.generate();self.confirm.set(False)
         except Exception as e:self.error(e)
     def export(self):
         if self.busy: return self.error('A análise ainda está em andamento.')
         if not self.confirm.get(): return self.error('Confirme as medidas e hipóteses antes de exportar.')
-        if not self.generate():return
+        if not self.parts or self.spec is None: return self.error('Gere um modelo antes de exportar.')
         folder=filedialog.askdirectory(title='Pasta de saída')
         if not folder:return
         s,p=self.spec,self.parts; root=Path(folder); name='Forma3D_'+s.tipo; fmt=self.format.get(); errors=[]; done=[]
-        tasks={'SKP moderno':lambda:skp(s,p,root/(name+'.skp')),'SKP legado':lambda:skp(s,p,root/(name+'_legado.skp'),False),'DXF 3D':lambda:dxf(s,p,root/(name+'_3D.dxf')),'DXF 2D':lambda:dxf(s,p,root/(name+'_2D.dxf'),True),'STL':lambda:stl(p,root/(name+'.stl')),'PDF vistas':lambda:pdf(s,p,root/(name+'.pdf'),name),'CSV peças':lambda:cutlist(p,root/(name+'_pecas.csv'))}
+        tasks={'SKP moderno':lambda:skp(s,p,root/(name+'.skp')),'SKP legado':lambda:skp(s,p,root/(name+'_legado.skp'),False),'DXF faces':lambda:dxf(s,p,root/(name+'_faces.dxf'),faces=True),'DXF 3D':lambda:dxf(s,p,root/(name+'_3D.dxf')),'DXF 2D':lambda:dxf(s,p,root/(name+'_2D.dxf'),True),'STL':lambda:stl(p,root/(name+'.stl')),'PDF vistas':lambda:pdf(s,p,root/(name+'.pdf'),name),'CSV peças':lambda:cutlist(p,root/(name+'_pecas.csv'))}
+        if s.tipo=='personalizado' and any(x.shape!='box' for x in p):
+            if fmt=='DXF 2D': return self.error('DXF 2D de cilindros ainda não suportado. Use DXF faces ou PDF vistas.')
+            tasks.pop('DXF 2D')
         selected=[k for k in tasks if k!='SKP legado'] if fmt=='Pacote completo' else [fmt]
         for k in selected:
             try:tasks[k]();done.append(k)
