@@ -21,6 +21,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -34,7 +37,6 @@ jobs:
           flutter pub get
       - name: Align Android compile SDK for file picker
         run: |
-          sdkmanager "platforms;android-36"
           python - <<'PY'
           import json, re
           from pathlib import Path
