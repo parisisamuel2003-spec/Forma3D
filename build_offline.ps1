@@ -21,10 +21,23 @@ $release = Invoke-RestMethod 'https://api.github.com/repos/ollama/ollama/release
 $asset = $release.assets | Where-Object { $_.name -eq 'ollama-windows-amd64.zip' } | Select-Object -First 1
 if (!$asset) { throw 'Distribuição portátil do Ollama não encontrada' }
 $zip = Join-Path $env:TEMP 'forma3d-ollama.zip'
-Invoke-WebRequest $asset.browser_download_url -OutFile $zip
+Write-Host "Baixando motor portátil: $($asset.name) - $($asset.size) bytes"
+# Retry transient failures; resume partial downloads instead of starting from zero.
+$downloaded = $false
+for ($attempt=1; $attempt -le 4; $attempt++) {
+  Write-Host "Tentativa $attempt de 4"
+  & curl.exe --fail --location --connect-timeout 30 --max-time 1500 --speed-limit 10240 --speed-time 120 --continue-at - --output $zip $asset.browser_download_url
+  $rc = $LASTEXITCODE
+  if ((Test-Path $zip) -and (Get-Item $zip).Length -eq $asset.size) { $downloaded=$true; break }
+  if ($rc -eq 33 -or $rc -eq 36) { Remove-Item $zip -ErrorAction SilentlyContinue }
+  if ($attempt -lt 4) { Start-Sleep -Seconds 10 }
+}
+if (!$downloaded) { throw 'Download do motor incompleto após quatro tentativas.' }
+Write-Host 'Download do motor concluído.'
 if ($asset.digest -and $asset.digest.StartsWith('sha256:')) {
   if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $asset.digest.Substring(7).ToLower()) { throw 'Checksum do motor inválido' }
 }
+Write-Host 'Extraindo motor portátil.'
 Expand-Archive $zip -DestinationPath $ai -Force
 Remove-Item $zip
 $exe = Join-Path $ai 'ollama.exe'
@@ -36,6 +49,7 @@ try {
     try { Invoke-RestMethod 'http://127.0.0.1:11435/api/tags' -TimeoutSec 2 | Out-Null; $ready=$true; break } catch { Start-Sleep 2 }
   }
   if (!$ready) { throw 'Motor local não iniciou' }
+  Write-Host 'Baixando modelo Qwen3-VL 2B.'
   & $exe pull qwen3-vl:2b-instruct
   Native-Ok
   $tags = Invoke-RestMethod 'http://127.0.0.1:11435/api/tags'
@@ -51,6 +65,7 @@ Copy-Item README.md (Join-Path $root 'LEIA-ME.txt')
 $iscc = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
 if (!(Test-Path $iscc)) { throw 'Instale Inno Setup 6.5.2 ou superior no computador de compilação.' }
 if ([version](Get-Item $iscc).VersionInfo.ProductVersion -lt [version]'6.5.2') { throw 'Inno Setup precisa ser >= 6.5.2 para um EXE grande.' }
+Write-Host 'Compactando instalador offline.'
 & $iscc installer.iss
 Native-Ok
 $installer = Get-Item output\Forma3D_Offline.exe
