@@ -69,14 +69,14 @@ try {
     try { Invoke-RestMethod 'http://127.0.0.1:11435/api/tags' -TimeoutSec 2 | Out-Null; $ready=$true; break } catch { Start-Sleep 2 }
   }
   if (!$ready) { throw 'Motor local não iniciou' }
-  Write-Host 'Baixando modelo Qwen3-VL 2B.'
-  & $exe pull qwen3-vl:2b-instruct
+  Write-Host 'Baixando modelo Qwen3.5 4B.'
+  & $exe pull qwen3.5:4b-q4_K_M
   Native-Ok
   $tags = Invoke-RestMethod 'http://127.0.0.1:11435/api/tags'
-  if (!($tags.models | Where-Object { $_.name -eq 'qwen3-vl:2b-instruct' })) { throw 'Modelo ausente' }
+  if (!($tags.models | Where-Object { $_.name -eq 'qwen3.5:4b-q4_K_M' })) { throw 'Modelo ausente' }
   $tags | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $root 'modelo.json')
   $env:FORMA3D_BUILD_API = 'http://127.0.0.1:11435'
-  python -c "import os, vision; from PIL import Image,ImageDraw; vision.endpoint=lambda:os.environ['FORMA3D_BUILD_API']; im=Image.new('RGB',(400,300),'white'); d=ImageDraw.Draw(im); d.rectangle((80,40,300,260),outline='black',width=3); d.text((90,20),'125 cm',fill='black'); print(vision.analyze(im,'','Estante 125 x 215 x 55 cm, MDF 3 cm, 4 prateleiras, 1 coluna, sem portas ou gavetas, com fundo'))"
+  python -c "import os, vision; from PIL import Image,ImageDraw; from engine import parse_geometry,skp,dxf; vision.endpoint=lambda:os.environ['FORMA3D_BUILD_API']; im=Image.new('RGB',(1000,700),'white'); d=ImageDraw.Draw(im); d.rectangle((200,220,800,240),outline='black',width=3); d.text((220,180),'PAINEL 1200 x 600 x 18 mm - unica peca retangular',fill='black'); data=vision.analyze(im,'',''); s,p,q,w=parse_geometry(data); assert s is not None and len(p)==1 and all(abs(a-b)<0.5 for a,b in zip(p[0].size,(1200,600,18))); skp(s,p,'ai_smoke.skp'); dxf(s,p,'ai_smoke.dxf',faces=True)"
   Native-Ok
 } finally {
   if (!$server.HasExited) { Stop-Process -Id $server.Id -Force }
