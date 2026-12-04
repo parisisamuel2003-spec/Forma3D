@@ -20,4 +20,39 @@ void main(){
  test('interferência volumétrica sinalizada',(){
    final model=Model([Piece('A','box',[0,0,0],[10,10,10]),Piece('B','box',[5,5,5],[10,10,10])]);expect(model.overlaps().length,1);
  });
+
+ test('DXF por faces exporta seis quadriláteros soltos por chapa sem INSERT ou sólido',(){
+   final model=Model([Piece('Tampo','box',[100,200,720],[1200,800,30]),Piece('Pe','box',[100,200,0],[100,100,720])]);
+   final dxf=model.dxf(grouped:false);
+   final pairs=dxf.trim().split('\n');
+   final entities=<Map<int,String>>[];
+   Map<int,String>? current;
+   for(var i=0;i<pairs.length;i+=2){
+     final code=int.parse(pairs[i]);final value=pairs[i+1];
+     if(code==0){
+       if(value=='3DFACE'){current={};entities.add(current);}else{current=null;}
+     }else if(current!=null){current[code]=value;}
+   }
+   expect(entities.length,12);
+   expect(dxf, isNot(contains('\nINSERT\n')));
+   expect(dxf, isNot(contains('\n3DSOLID\n')));
+   expect(entities.map((e)=>e[8]).toSet(),{'PECA_001_TAMPO','PECA_002_PE'});
+   for(final e in entities){
+     final corners=[for(var j=0;j<4;j++) '${e[10+j]},${e[20+j]},${e[30+j]}'];
+     expect(corners.toSet().length,4);
+     expect(e[70],isNull);
+   }
+   final x=[for(final e in entities)for(var j=0;j<4;j++)double.parse(e[10+j]!)];
+   expect(x.reduce((a,b)=>a<b?a:b),100);
+   expect(x.reduce((a,b)=>a>b?a:b),1300);
+   expect('\nINSERT\n'.allMatches(model.dxf()).length,2);
+ });
+ test('DXF circular usa 48 laterais e 92 triângulos de tampa, sem sólidos',(){
+   final model=Model([Piece('Tampo','cylinder',[0,0,0],[1000,1000,30])]);
+   final dxf=model.dxf(grouped:false);
+   expect('\n3DFACE\n'.allMatches(dxf).length,140);
+   expect(dxf,isNot(contains('\nINSERT\n')));
+   expect(dxf,isNot(contains('\n3DSOLID\n')));
+   expect(dxf,contains('\n70\n13\n'));
+ });
 }
