@@ -6,6 +6,7 @@ from dataclasses import asdict
 from PIL import ImageTk
 from engine import Spec, TYPES, build, skp, dxf, stl, cutlist, parse_geometry, geometry_json
 from vision import load_reference, analyze
+from runtime import needs_setup
 from drawing import shapes,fit,pdf
 
 class App(tk.Tk):
@@ -47,7 +48,9 @@ class App(tk.Tk):
     def run_ai(self):
         if self.busy:return
         if self.im is None: return self.error('Selecione uma imagem ou PDF primeiro.')
-        im=self.im.copy(); text=self.text; ins=self.instructions.get('1.0','end').strip(); self.clear_model(); revision=self.analysis_revision; self.busy=True; self.ai_btn.state(['disabled']); self.status.set('Qwen3.5 4B analisando o desenho localmente…')
+        setup=needs_setup()
+        if setup and not messagebox.askyesno('Preparação inicial','O Forma3D precisa baixar o motor e o modelo de IA uma única vez (vários GB). Reserve espaço livre e mantenha a internet ligada. Depois disso, a análise funciona offline e as referências ficam neste computador. Iniciar preparação?'): return
+        im=self.im.copy(); text=self.text; ins=self.instructions.get('1.0','end').strip(); self.clear_model(); revision=self.analysis_revision; self.busy=True; self.ai_btn.state(['disabled']); self.status.set('Preparando IA local (download inicial) e analisando…' if setup else 'Qwen3.5 4B analisando o desenho localmente…')
         def job():
             try: data=analyze(im,text,ins); self.after(0,lambda:self.ai_result(data,revision))
             except Exception as e: msg=str(e); self.after(0,lambda:self.ai_error(msg,revision))
@@ -78,7 +81,8 @@ class App(tk.Tk):
         for k in ('prateleiras','colunas','gavetas','portas'): data[k]=int(data[k])
         return Spec(**data,fundo=self.fundo.get())
     def generate(self):
-        self.parts=[]; self.spec=None; self.render()
+        if self.busy: return self.error('Aguarde a análise atual.')
+        self.analysis_revision+=1; self.confirm.set(False); self.parts=[]; self.spec=None; self.render()
         try:
             s=self.read_spec(); p=build(s); self.spec=s; self.parts=p; self.render(); self.status.set(f'{len(p)} peças • {s.largura:g} × {s.altura:g} × {s.profundidade:g} cm'); return True
         except Exception as e: self.error(e); return False
