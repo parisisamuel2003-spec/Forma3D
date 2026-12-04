@@ -1,0 +1,19 @@
+name: forma3d_next
+description: Forma3D experimental multiplataforma
+publish_to: none
+version: 0.4.0+1
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  file_picker: ^8.1.7
+  image_picker: ^1.1.2
+  google_mlkit_text_recognition: ^0.15.0
+  share_plus: ^10.1.4
+  path_provider: ^2.1.5
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
