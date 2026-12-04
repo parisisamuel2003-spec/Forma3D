@@ -22,6 +22,7 @@ class Spec:
         for n in ('largura','altura','profundidade','espessura'):
             v=getattr(self,n)
             if not math.isfinite(v) or not 0<v<=1500: raise ValueError(f'{n}: medida inválida.')
+        if not 0.3<=self.espessura<=10: raise ValueError('Espessura da chapa: use de 0,3 a 10 cm nesta versão.')
         for n in ('prateleiras','colunas','gavetas','portas'):
             v=getattr(self,n)
             if not isinstance(v,int) or not 0<=v<=30: raise ValueError(f'{n}: use inteiro de 0 a 30.')
