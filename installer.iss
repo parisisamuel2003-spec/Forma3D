@@ -4,7 +4,7 @@
 [Setup]
 AppId=Forma3D.Offline
 AppName=Forma3D
-AppVersion=0.3.0
+AppVersion=0.4.0
 DefaultDirName={localappdata}\Programs\Forma3D
 DefaultGroupName=Forma3D
 PrivilegesRequired=lowest
@@ -14,7 +14,13 @@ OutputDir=output
 OutputBaseFilename=Forma3D_Offline
 Compression=lzma2/fast
 SolidCompression=no
+#ifdef SpanPayload
+DiskSpanning=yes
+DiskSliceSize=2100000000
+SlicesPerDisk=10
+#else
 DiskSpanning=no
+#endif
 WizardStyle=modern
 UninstallDisplayIcon={app}\Forma3D.exe
 [Languages]
