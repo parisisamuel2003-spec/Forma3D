@@ -36,6 +36,7 @@ $env:OLLAMA_HOST = '127.0.0.1:11435'
 $env:OLLAMA_NO_CLOUD = '1'
 $env:OLLAMA_NUM_PARALLEL = '1'
 $env:OLLAMA_MAX_LOADED_MODELS = '1'
+$env:OLLAMA_CONTEXT_LENGTH = '8192'
 New-Item -ItemType Directory -Force $ai, $env:OLLAMA_MODELS | Out-Null
 $release = Invoke-RestMethod 'https://api.github.com/repos/ollama/ollama/releases/latest'
 $asset = $release.assets | Where-Object { $_.name -eq 'ollama-windows-amd64.zip' } | Select-Object -First 1
@@ -60,6 +61,14 @@ if ($asset.digest -and $asset.digest.StartsWith('sha256:')) {
 Write-Host 'Extraindo motor portátil.'
 Expand-Archive $zip -DestinationPath $ai -Force
 Remove-Item $zip
+# CPU-only build: omit optional GPU backend directories, retain all root CPU libraries.
+$lib = Join-Path $ai 'lib\ollama'
+if (Test-Path $lib) {
+  Get-ChildItem -LiteralPath $lib -Directory | Where-Object { $_.Name -match '^(cuda_v\d|rocm_v\d|vulkan|mlx_cuda)' } | ForEach-Object {
+    Write-Host "Removendo backend GPU opcional: $($_.Name)"
+    Remove-Item -LiteralPath $_.FullName -Recurse -Force
+  }
+}
 $exe = Join-Path $ai 'ollama.exe'
 if (!(Test-Path $exe)) { throw 'Motor portátil ausente no pacote' }
 $server = Start-Process -FilePath $exe -ArgumentList 'serve' -WindowStyle Hidden -PassThru
@@ -73,20 +82,39 @@ try {
   & $exe pull qwen3.5:4b-q4_K_M
   Native-Ok
   $tags = Invoke-RestMethod 'http://127.0.0.1:11435/api/tags'
-  if (!($tags.models | Where-Object { $_.name -eq 'qwen3.5:4b-q4_K_M' })) { throw 'Modelo ausente' }
+  if (!($tags.models | Where-Object { $_.name -ieq 'qwen3.5:4b-q4_K_M' })) { throw 'Modelo ausente' }
   $tags | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $root 'modelo.json')
   $env:FORMA3D_BUILD_API = 'http://127.0.0.1:11435'
-  python -c "import os, vision; from PIL import Image,ImageDraw; from engine import parse_geometry,skp,dxf; vision.endpoint=lambda:os.environ['FORMA3D_BUILD_API']; im=Image.new('RGB',(1000,700),'white'); d=ImageDraw.Draw(im); d.rectangle((200,220,800,240),outline='black',width=3); d.text((220,180),'PAINEL 1200 x 600 x 18 mm - unica peca retangular',fill='black'); data=vision.analyze(im,'',''); s,p,q,w=parse_geometry(data); assert s is not None and len(p)==1 and all(abs(a-b)<0.5 for a,b in zip(p[0].size,(1200,600,18))); skp(s,p,'ai_smoke.skp'); dxf(s,p,'ai_smoke.dxf',faces=True)"
+  python -c "import os, vision; from PIL import Image,ImageDraw,ImageFont; from engine import parse_geometry,skp,dxf; vision.endpoint=lambda:os.environ['FORMA3D_BUILD_API']; im=Image.new('RGB',(1000,700),'white'); d=ImageDraw.Draw(im); font=ImageFont.truetype('arial.ttf',32); d.rectangle((200,120,800,420),outline='black',width=3); d.text((330,65),'1200 mm',font=font,fill='black'); d.text((35,250),'600 mm',font=font,fill='black'); d.rectangle((200,510,800,519),outline='black',width=2); d.text((350,530),'18 mm',font=font,fill='black'); d.text((200,5),'PAINEL - uma chapa retangular',font=font,fill='black'); d.text((200,430),'VISTA SUPERIOR',font=font,fill='black'); d.text((200,590),'VISTA FRONTAL',font=font,fill='black'); data=vision.analyze(im,'',''); s,p,q,w=parse_geometry(data); assert s is not None and len(p)==1 and all(abs(a-b)<0.5 for a,b in zip(p[0].size,(1200,600,18))); skp(s,p,'ai_smoke.skp'); dxf(s,p,'ai_smoke.dxf',faces=True)"
   Native-Ok
 } finally {
   if (!$server.HasExited) { Stop-Process -Id $server.Id -Force }
 }
+if (Test-Path (Join-Path $root 'bootstrap.flag')) { throw 'Pacote offline nao pode conter bootstrap.flag' }
 Copy-Item README.md (Join-Path $root 'LEIA-ME.txt')
 $payloadBytes = (Get-ChildItem -LiteralPath $root -Recurse -File | Measure-Object -Property Length -Sum).Sum
 Write-Host "Tamanho do pacote antes da compressao: $payloadBytes bytes"
 Write-Host 'Compactando instalador offline.'
 & $iscc installer.iss
-Native-Ok
+if ($LASTEXITCODE -ne 0) {
+  # Windows single executable format has a ~4 GiB ceiling.
+  Write-Host 'Instalador unico falhou; tentando pacote local em volumes, sem download posterior.'
+  Remove-Item output\Forma3D_Offline* -Force -ErrorAction SilentlyContinue
+  & $iscc /DSpanPayload=1 installer.iss
+  Native-Ok
+}
 $installer = Get-Item output\Forma3D_Offline.exe
 Write-Host "Instalador: $($installer.FullName) ($($installer.Length) bytes)"
-Get-FileHash $installer.FullName -Algorithm SHA256 | Format-List
+Get-ChildItem output\Forma3D_Offline* -File | Get-FileHash -Algorithm SHA256 | Format-List
+$installed = Join-Path $env:TEMP 'Forma3D-Offline-Verify'
+$install = Start-Process -FilePath $installer.FullName -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR="'+$installed+'"') -Wait -PassThru
+if ($install.ExitCode -ne 0) { throw "Instalacao de teste falhou: $($install.ExitCode)" }
+foreach ($required in @('Forma3D.exe','ai\ollama.exe','models\manifests','models\blobs')) {
+  if (!(Test-Path (Join-Path $installed $required))) { throw "Componente ausente apos instalar: $required" }
+}
+if (Test-Path (Join-Path $installed 'bootstrap.flag')) { throw 'Instalacao nao e offline' }
+$program = Start-Process -FilePath (Join-Path $installed 'Forma3D.exe') -PassThru
+Start-Sleep -Seconds 8
+if ($program.HasExited) { throw 'Aplicativo instalado encerrou inesperadamente' }
+Stop-Process -Id $program.Id -Force
+Write-Host 'Instalacao e abertura do aplicativo verificadas.'
