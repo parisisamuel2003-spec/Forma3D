@@ -41,7 +41,15 @@ jobs:
         with:
           python-version: '3.12'
       - name: Instalar compilador Inno Setup
-        run: choco upgrade innosetup --version=6.5.4 --yes --no-progress
+        shell: powershell
+        run: |
+          $iscc = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc) -or [version](Get-Item $iscc).VersionInfo.ProductVersion -lt [version]'6.5.2') {
+            choco upgrade innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar Inno Setup' }
+          }
+          if (!(Test-Path $iscc)) { throw 'ISCC.exe ausente' }
+          Write-Host (Get-Item $iscc).VersionInfo.ProductVersion
       - name: Compilar e empacotar
         shell: powershell
         run: .\build_offline.ps1
