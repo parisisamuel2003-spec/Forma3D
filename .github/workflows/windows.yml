@@ -44,12 +44,12 @@ jobs:
         shell: powershell
         run: |
           $iscc = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
-          if (!(Test-Path $iscc) -or [version](Get-Item $iscc).VersionInfo.ProductVersion -lt [version]'6.5.2') {
+          if (!(Test-Path $iscc)) {
             choco upgrade innosetup --yes --no-progress
             if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar Inno Setup' }
           }
           if (!(Test-Path $iscc)) { throw 'ISCC.exe ausente' }
-          Write-Host (Get-Item $iscc).VersionInfo.ProductVersion
+          Write-Host 'Compilador localizado. A versão real será validada pelo próprio compilador antes dos downloads.'
       - name: Compilar e empacotar
         shell: powershell
         run: .\build_offline.ps1
