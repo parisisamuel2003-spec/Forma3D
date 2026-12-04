@@ -44,7 +44,7 @@ class _StudioState extends State<Studio>{
   Future<void> edit([int? index])async{
     final old=index==null?null:pieces[index];
     final name=TextEditingController(text:old?.name??'Peça ${pieces.length+1}');
-    final values=[...old?.origin??[0.0,0.0,0.0],...old?.size??[100.0,100.0,18.0]];
+    final values=[...(old?.origin??[0.0,0.0,0.0]),...(old?.size??[100.0,100.0,18.0])];
     final fields=values.map((v)=>TextEditingController(text:v.toString())).toList();
     var shape=old?.shape??'box';String? error;
     final result=await showDialog<Piece>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>AlertDialog(
