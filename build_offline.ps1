@@ -1,0 +1,58 @@
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+function Native-Ok { if ($LASTEXITCODE -ne 0) { throw "Comando falhou: $LASTEXITCODE" } }
+python -m pip install -r requirements.txt openskp==1.8.0 pyinstaller
+Native-Ok
+python -m unittest -v test_engine
+Native-Ok
+python -c "from engine import Spec,build,skp; s=Spec(); skp(s,build(s),'smoke.skp')"
+Native-Ok
+python -m PyInstaller --noconfirm --clean --onedir --windowed --name Forma3D --collect-all openskp --collect-all ezdxf --collect-all pymupdf app.py
+Native-Ok
+$root = (Resolve-Path dist\Forma3D).Path
+$ai = Join-Path $root 'ai'
+$env:OLLAMA_MODELS = Join-Path $root 'models'
+$env:OLLAMA_HOST = '127.0.0.1:11435'
+$env:OLLAMA_NO_CLOUD = '1'
+$env:OLLAMA_NUM_PARALLEL = '1'
+$env:OLLAMA_MAX_LOADED_MODELS = '1'
+New-Item -ItemType Directory -Force $ai, $env:OLLAMA_MODELS | Out-Null
+$release = Invoke-RestMethod 'https://api.github.com/repos/ollama/ollama/releases/latest'
+$asset = $release.assets | Where-Object { $_.name -eq 'ollama-windows-amd64.zip' } | Select-Object -First 1
+if (!$asset) { throw 'Distribuição portátil do Ollama não encontrada' }
+$zip = Join-Path $env:TEMP 'forma3d-ollama.zip'
+Invoke-WebRequest $asset.browser_download_url -OutFile $zip
+if ($asset.digest -and $asset.digest.StartsWith('sha256:')) {
+  if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $asset.digest.Substring(7).ToLower()) { throw 'Checksum do motor inválido' }
+}
+Expand-Archive $zip -DestinationPath $ai -Force
+Remove-Item $zip
+$exe = Join-Path $ai 'ollama.exe'
+if (!(Test-Path $exe)) { throw 'Motor portátil ausente no pacote' }
+$server = Start-Process -FilePath $exe -ArgumentList 'serve' -WindowStyle Hidden -PassThru
+try {
+  $ready = $false
+  for ($i=0;$i -lt 60;$i++) {
+    try { Invoke-RestMethod 'http://127.0.0.1:11435/api/tags' -TimeoutSec 2 | Out-Null; $ready=$true; break } catch { Start-Sleep 2 }
+  }
+  if (!$ready) { throw 'Motor local não iniciou' }
+  & $exe pull qwen3-vl:2b-instruct
+  Native-Ok
+  $tags = Invoke-RestMethod 'http://127.0.0.1:11435/api/tags'
+  if (!($tags.models | Where-Object { $_.name -eq 'qwen3-vl:2b-instruct' })) { throw 'Modelo ausente' }
+  $tags | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $root 'modelo.json')
+  $env:FORMA3D_BUILD_API = 'http://127.0.0.1:11435'
+  python -c "import os, vision; from PIL import Image,ImageDraw; vision.endpoint=lambda:os.environ['FORMA3D_BUILD_API']; im=Image.new('RGB',(400,300),'white'); d=ImageDraw.Draw(im); d.rectangle((80,40,300,260),outline='black',width=3); d.text((90,20),'125 cm',fill='black'); print(vision.analyze(im,'','Estante 125 x 215 x 55 cm, MDF 3 cm, 4 prateleiras, 1 coluna, sem portas ou gavetas, com fundo'))"
+  Native-Ok
+} finally {
+  if (!$server.HasExited) { Stop-Process -Id $server.Id -Force }
+}
+Copy-Item README.md (Join-Path $root 'LEIA-ME.txt')
+$iscc = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
+if (!(Test-Path $iscc)) { throw 'Instale Inno Setup 6.5.2 ou superior no computador de compilação.' }
+if ([version](Get-Item $iscc).VersionInfo.ProductVersion -lt [version]'6.5.2') { throw 'Inno Setup precisa ser >= 6.5.2 para um EXE grande.' }
+& $iscc installer.iss
+Native-Ok
+$installer = Get-Item output\Forma3D_Offline.exe
+Write-Host "Instalador: $($installer.FullName) ($($installer.Length) bytes)"
+Get-FileHash $installer.FullName -Algorithm SHA256 | Format-List
