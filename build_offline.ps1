@@ -94,6 +94,7 @@ if (Test-Path (Join-Path $root 'bootstrap.flag')) { throw 'Pacote offline nao po
 Copy-Item README.md (Join-Path $root 'LEIA-ME.txt')
 $payloadBytes = (Get-ChildItem -LiteralPath $root -Recurse -File | Measure-Object -Property Length -Sum).Sum
 Write-Host "Tamanho do pacote antes da compressao: $payloadBytes bytes"
+# Full offline release: publish only after installation verification.
 Write-Host 'Compactando instalador offline em volumes locais.'
 # Keep the executable small; all BIN slices are supplied alongside it.
 # Never reuse stale installer files from an earlier build.
