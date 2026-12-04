@@ -41,7 +41,7 @@ def prepare_runtime(executable):
                 if not chunk: break
                 out.write(chunk); digest.update(chunk)
         if archive.stat().st_size!=asset['size']: raise RuntimeError('Download do motor incompleto.')
-        if asset.get('digest','') and asset['digest'].startswith('sha256:') and digest.hexdigest()!=asset['digest'][7:]: raise RuntimeError('Checksum do motor inválido.')
+        if (asset.get('digest') or '') and asset['digest'].startswith('sha256:') and digest.hexdigest()!=asset['digest'][7:]: raise RuntimeError('Checksum do motor inválido.')
         target=Path(tmp)/'extract'; target.mkdir()
         with zipfile.ZipFile(archive) as z:
             for item in z.infolist():
@@ -77,7 +77,7 @@ def endpoint():
             ready=True; break
         except Exception: time.sleep(.5)
     if not ready: stop(); raise RuntimeError('Não foi possível iniciar o motor de IA offline.')
-    if not any(x.get('name')==MODEL for x in tags.get('models',[])):
+    if not any(str(x.get('name','')).casefold()==MODEL.casefold() for x in tags.get('models',[])):
         if not portable(): stop(); raise RuntimeError('Modelo local não encontrado no pacote offline.')
         try:
             subprocess.run([str(executable),'pull',MODEL],env=env,cwd=str(executable.parent),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=7200,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
