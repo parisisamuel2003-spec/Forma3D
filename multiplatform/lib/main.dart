@@ -66,13 +66,16 @@ class _StudioState extends State<Studio>{
     name.dispose();for(final c in fields){c.dispose();}
     if(result!=null&&mounted)setState((){if(index==null){pieces.add(result);}else{pieces[index]=result;}status='Peças atualizadas. Confira todas as medidas antes de exportar.';});
   }
-  Future<void> export(String ext)async{
+  Future<void> export(String format)async{
+    final loose=format=='dxf_faces';
+    final ext=loose?'dxf':format;
     try{
       final model=Model(pieces);
       final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Conferir exportação'),content:Text('Dimensões gerais (mm): ${model.bounds.map((n)=>n.toStringAsFixed(1)).join(" × ")}. Possíveis interferências: ${model.overlaps().length}. Confirme as medidas. Não é um projeto executivo validado.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Voltar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Exportar'))]));
       if(accepted!=true)return;
-      final dir=await getTemporaryDirectory();final file=File('${dir.path}/Forma3D_${DateTime.now().millisecondsSinceEpoch}.$ext');
-      if(ext=='skp'){exportSkp(model,file.path);}else{await file.writeAsString(switch(ext){'dxf'=>model.dxf(),'obj'=>model.obj(),'stl'=>model.stl(),_=>model.json()});}
+      final dir=await getTemporaryDirectory();final suffix=ext=='dxf'?(loose?'_faces':'_pecas'):'';
+      final file=File('${dir.path}/Forma3D_${DateTime.now().millisecondsSinceEpoch}$suffix.$ext');
+      if(ext=='skp'){exportSkp(model,file.path);}else{await file.writeAsString(switch(ext){'dxf'=>model.dxf(grouped:!loose),'obj'=>model.obj(),'stl'=>model.stl(),_=>model.json()});}
       await Share.shareXFiles([XFile(file.path)],text:'Projeto Forma3D');
       notice('Arquivo $ext gerado.');
     }catch(e){notice('Falha na exportação: $e');}
@@ -96,7 +99,8 @@ class _StudioState extends State<Studio>{
       Container(height:300,decoration:BoxDecoration(color:const Color(0xffedf1f5),borderRadius:BorderRadius.circular(16)),child:GestureDetector(onPanUpdate:(d)=>setState((){yaw+=d.delta.dx*.012;pitch=(pitch+d.delta.dy*.012).clamp(-1.5,1.5).toDouble();}),child:CustomPaint(painter:Preview(model,yaw,pitch),child:const SizedBox.expand()))),
       if(model!=null)Text('Dimensões gerais: ${model.bounds.map((v)=>v.toStringAsFixed(1)).join(" × ")} mm • ${model.overlaps().length} possíveis interferências'),
       const SizedBox(height:12),
-      Wrap(spacing:8,children:[for(final ext in ['skp','dxf','obj','stl','json'])OutlinedButton(onPressed:model==null?null:()=>export(ext),child:Text(ext.toUpperCase()))]),
+      Wrap(spacing:8,children:[for(final ext in ['skp','dxf_faces','dxf','obj','stl','json'])OutlinedButton(onPressed:model==null?null:()=>export(ext),child:Text(ext=='dxf_faces'?'DXF • faces soltas':ext=='dxf'?'DXF • por peças':ext.toUpperCase()))]),
+      const Padding(padding:EdgeInsets.only(top:8),child:Text('DXF faces soltas: cada superfície é selecionável no AutoCAD. DXF por peças: blocos independentes. Coordenadas em mm; configure a unidade no CAD.')),
       const SizedBox(height:12),Text(status),
     ])));
   }
