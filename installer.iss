@@ -1,0 +1,25 @@
+[Setup]
+AppId=Forma3D.Offline
+AppName=Forma3D
+AppVersion=0.3.0
+DefaultDirName={localappdata}\Programs\Forma3D
+DefaultGroupName=Forma3D
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=output
+OutputBaseFilename=Forma3D_Offline
+Compression=lzma2/fast
+SolidCompression=no
+DiskSpanning=no
+WizardStyle=modern
+UninstallDisplayIcon={app}\Forma3D.exe
+[Languages]
+Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+[Files]
+Source: "dist\Forma3D\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+[Icons]
+Name: "{group}\Forma3D"; Filename: "{app}\Forma3D.exe"
+Name: "{autodesktop}\Forma3D"; Filename: "{app}\Forma3D.exe"
+[Run]
+Filename: "{app}\Forma3D.exe"; Description: "Abrir Forma3D"; Flags: postinstall nowait skipifsilent
