@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main]
+    branches: [main, forma3d-0.5-experimental]
     paths:
       - '*.py'
       - 'requirements.txt'
