@@ -47,10 +47,47 @@ class Part:
     xyz:tuple
     size:tuple
     color:tuple
+    shape:str='box'
+    @property
+    def faces(self):
+        if self.shape=='box': return FACES
+        return [tuple(range(47,-1,-1)),tuple(range(48,96))]+[(i,(i+1)%48,(i+1)%48+48,i+48) for i in range(48)]
     @property
     def points(self):
         x,y,z=self.xyz; w,d,h=self.size
+        if self.shape=='cylinder': return [(x+w/2+w/2*math.cos(i*2*math.pi/48),y+d/2+d/2*math.sin(i*2*math.pi/48),z+dz) for dz in (0,h) for i in range(48)]
         return [(x,y,z),(x+w,y,z),(x+w,y+d,z),(x,y+d,z),(x,y,z+h),(x+w,y,z+h),(x+w,y+d,z+h),(x,y+d,z+h)]
+
+def parse_geometry(data):
+    """Validate structured CAD pieces, without inventing absent dimensions."""
+    if not isinstance(data,dict) or data.get('unit')!='mm': raise ValueError('Unidade mm obrigatória.')
+    for k in ('questions','warnings'):
+        if not isinstance(data.get(k),list) or any(not isinstance(v,str) for v in data[k]): raise ValueError('Resposta da IA inválida.')
+    if data['questions']: return None,[],data['questions'],data['warnings']
+    def vec(v,positive=False):
+        if not isinstance(v,(tuple,list)) or len(v)!=3 or any(isinstance(n,bool) or not isinstance(n,(int,float)) or not math.isfinite(n) or abs(n)>15000 or (positive and n<=0) for n in v): raise ValueError('Cota ou posição inválida.')
+        return tuple(float(n) for n in v)
+    raw=data.get('pieces')
+    if not isinstance(raw,list) or not 1<=len(raw)<=250: raise ValueError('Modelo precisa de 1 a 250 peças.')
+    parts=[]; names=set()
+    for item in raw:
+        if not isinstance(item,dict): raise ValueError('Peça inválida.')
+        name=item.get('name'); shape=item.get('shape')
+        if not isinstance(name,str) or not name.strip() or len(name)>100 or name.casefold() in names or shape not in ('box','cylinder'): raise ValueError('Nome duplicado ou geometria não suportada.')
+        names.add(name.casefold()); o=vec(item.get('origin_mm')); sz=vec(item.get('size_mm'),True)
+        if shape=='cylinder' and abs(sz[0]-sz[1])>0.01: raise ValueError('Cilindro exige diâmetros iguais.')
+        parts.append(Part(name,o,sz,(220,220,216),shape))
+    lo=[min(p.xyz[i] for p in parts) for i in range(3)]
+    bounds=[max(p.xyz[i]+p.size[i] for p in parts)-lo[i] for i in range(3)]
+    overall=vec(data.get('overall_mm'),True)
+    if any(abs(a-b)>0.5 for a,b in zip(bounds,overall)): raise ValueError('Geometria não corresponde às cotas gerais declaradas.')
+    for p in parts: p.xyz=tuple(p.xyz[i]-lo[i] for i in range(3))
+    w,d,h=bounds
+    spec=Spec(tipo='personalizado',largura=w/10,altura=h/10,profundidade=d/10,espessura=0,prateleiras=0,material='Peças individuais')
+    return spec,parts,[],data['warnings']
+
+def geometry_json(s,parts):
+    return {'unit':'mm','overall_mm':[s.largura*10,s.profundidade*10,s.altura*10],'questions':[],'warnings':[],'pieces':[{'name':p.name,'shape':p.shape,'origin_mm':p.xyz,'size_mm':p.size} for p in parts]}
 
 def build(s):
     s.validate(); W,H,D,T=[getattr(s,n)*10 for n in ('largura','altura','profundidade','espessura')]
@@ -107,7 +144,7 @@ def skp(s,parts,path,modern=True):
         origin=tuple(v/25.4 for v in p.xyz)
         pts=[tuple((v-p.xyz[j])/25.4 for j,v in enumerate(pt)) for pt in p.points]
         with b.add_component_definition(f'{i+1:03d} {p.name}') as obj:
-            for f in FACES: obj.add_face([pts[k] for k in f],material=mats[p.color])
+            for f in p.faces: obj.add_face([pts[k] for k in f],material=mats[p.color])
         defs.append((obj,origin))
     for obj,o in defs: b.add_instance(obj,translation=o)
     def inc(p): return tuple(v/25.4 for v in p)
@@ -117,14 +154,20 @@ def skp(s,parts,path,modern=True):
         b.set_camera((t[0]+r*1.4,t[1]-r*2.5,t[2]+r*1.3),t,up=(0,0,1),perspective=True,fov=35)
     b.save(str(path))
 
-def dxf(s,parts,path,flat=False):
+def dxf(s,parts,path,flat=False,faces=False):
     import ezdxf
     doc=ezdxf.new('R2010'); doc.units=4; m=doc.modelspace()
     for name in ('Estrutura','Portas','Gavetas','Cotas'): doc.layers.new(name)
     for p in parts:
         layer='Portas' if p.name.startswith('Porta') else 'Gavetas' if p.name.startswith('Gaveta') else 'Estrutura'
         if not flat:
-            mesh=m.add_mesh(dxfattribs={'layer':layer}); mesh.vertices=p.points; mesh.faces=FACES
+            if faces:
+                for q in p.faces:
+                    if len(q)==4: m.add_3dface([p.points[i] for i in q],dxfattribs={'layer':layer})
+                    else:
+                        for j in range(1,len(q)-1): m.add_3dface([p.points[i] for i in (q[0],q[j],q[j+1])],dxfattribs={'layer':layer})
+            else:
+                mesh=m.add_mesh(dxfattribs={'layer':layer}); mesh.vertices=p.points; mesh.faces=p.faces
         else:
             x,y,z=p.xyz; w,d,h=p.size; off=s.largura*10+200
             for a,b,c,e in [(x,z,w,h),(off+y,z,d,h),(x,-s.profundidade*10-250+y,w,d)]:
@@ -137,10 +180,10 @@ def dxf(s,parts,path,flat=False):
 
 def stl(parts,path):
     with open(path,'wb') as f:
-        f.write(b'Forma3D mm'.ljust(80,b'\0')); f.write(struct.pack('<I',len(parts)*12))
+        f.write(b'Forma3D mm'.ljust(80,b'\0')); f.write(struct.pack('<I',sum(len(q)-2 for p in parts for q in p.faces)))
         for p in parts:
-            for q in FACES:
-                for ids in ((q[0],q[1],q[2]),(q[0],q[2],q[3])):
+            for q in p.faces:
+                for ids in ((q[0],q[j],q[j+1]) for j in range(1,len(q)-1)):
                     pts=[p.points[i] for i in ids]; a,b,c=pts; u=[b[i]-a[i] for i in range(3)]; v=[c[i]-a[i] for i in range(3)]; n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]]; l=math.sqrt(sum(k*k for k in n)); f.write(struct.pack('<12fH',*(k/l for k in n),*a,*b,*c,0))
 
 def cutlist(parts,path):
