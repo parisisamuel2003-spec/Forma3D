@@ -18,11 +18,10 @@ class Studio extends StatefulWidget{
 class _StudioState extends State<Studio>{
   File? photo; bool busy=false; List<Piece> pieces=[]; double yaw=.65,pitch=.45;
   final references=<File>[];
-  final accessCode=TextEditingController();
   final instructions=TextEditingController();
   List<String> questions=[], warnings=[];
   String status='Importe o desenho cotado e gere o modelo com Gemini.';
-  @override void dispose(){accessCode.dispose();instructions.dispose();super.dispose();}
+  @override void dispose(){instructions.dispose();super.dispose();}
   void notice(String text){if(mounted)setState(()=>status=text);}
   Future<void> capture(ImageSource source) async{
     try{
@@ -41,8 +40,6 @@ class _StudioState extends State<Studio>{
   }
   Future<void> generate() async{
     if(busy||references.isEmpty)return;
-    final code=accessCode.text.trim();
-    if(code.isEmpty){notice('Informe o código de acesso do piloto antes de gerar.');return;}
     final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('Enviar ao Gemini?'),
       content:const Text('As referências e instruções serão enviadas ao Google. O plano gratuito pode usar dados para melhorar produtos. Use apenas desenhos fictícios ou autorizados. O servidor utiliza a chave centralizada, sem expô-la ao aplicativo.'),
@@ -50,7 +47,7 @@ class _StudioState extends State<Studio>{
     if(accepted!=true||!mounted)return;
     setState((){busy=true;questions=[];warnings=[];status='Gemini: interpretando desenhos e cotas...';});
     try{
-      final result=await analyzeReferences(List<File>.of(references),code,instructions.text);
+      final result=await analyzeReferences(List<File>.of(references),instructions.text);
       if(!mounted)return;
       if(result.questions.isNotEmpty){
         setState((){questions=result.questions;warnings=result.warnings;status='Há medidas ou detalhes a esclarecer. Responda nas instruções e gere novamente.';});
@@ -127,7 +124,6 @@ class _StudioState extends State<Studio>{
       if(photo!=null)Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Image.file(photo!,height:180,fit:BoxFit.contain)),
       for(final file in references) ListTile(dense:true,title:Text(file.uri.pathSegments.last),trailing:IconButton(onPressed:busy?null:()=>setState((){references.remove(file);if(photo==file)photo=null;questions=[];warnings=[];}),icon:const Icon(Icons.close))),
       Text('IA online (Gemini)',style:Theme.of(context).textTheme.titleMedium),
-      TextField(controller:accessCode,enabled:!busy,obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'Código de acesso Forma3D (piloto)',helperText:'Fornecido pelo administrador. Não é uma chave Gemini.')),
       TextField(controller:instructions,enabled:!busy,maxLines:4,decoration:const InputDecoration(labelText:'Instruções / medidas complementares (opcional)',hintText:'Deixe vazio se o desenho estiver completo.')),
       if(questions.isNotEmpty) ...[const Text('Informações necessárias:',style:TextStyle(fontWeight:FontWeight.bold)),for(final q in questions) Text('• $q')],
       if(warnings.isNotEmpty) ...[const Text('Observações da IA:'),for(final w in warnings) Text('• $w')],
@@ -200,7 +196,7 @@ class GeminiResult {
   }
 }
 
-Future<GeminiResult> analyzeReferences(List<File> refs,String code,String instructions) async {
+Future<GeminiResult> analyzeReferences(List<File> refs,String instructions) async {
   if(refs.isEmpty||refs.length>8)throw const FormatException('Selecione de 1 a 8 referências.');
   if(instructions.length>6000)throw const FormatException('Instruções muito longas.');
   final parts=<Map<String,String>>[];
@@ -218,7 +214,6 @@ Future<GeminiResult> analyzeReferences(List<File> refs,String code,String instru
     final uri=Uri.https('forma3d-api-pecl.onrender.com','/v1/generate');
     final request=await client.postUrl(uri);
     request.followRedirects=false;
-    request.headers.set('Authorization','Bearer $code');
     request.headers.contentType=ContentType.json;
     request.write(jsonEncode({'references':parts,'instructions':instructions}));
     final response=await request.close().timeout(const Duration(minutes:5));
@@ -226,7 +221,6 @@ Future<GeminiResult> analyzeReferences(List<File> refs,String code,String instru
     if(response.statusCode!=200){
       final status=response.statusCode;
       if(status==429)throw const FormatException('Limite temporário de gerações atingido. Tente novamente mais tarde.');
-      if(status==401)throw const FormatException('Código de acesso inválido.');
       if(status==503)throw const FormatException('Servidor ainda não configurado.');
       if(status==502)throw const FormatException('Gemini indisponível. Contate o administrador.');
       throw FormatException('Servidor retornou HTTP $status.');
