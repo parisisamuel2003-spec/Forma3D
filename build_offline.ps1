@@ -1,6 +1,26 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 function Native-Ok { if ($LASTEXITCODE -ne 0) { throw "Comando falhou: $LASTEXITCODE" } }
+$iscc = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
+if (!(Test-Path $iscc)) { throw 'Instale Inno Setup 6.5.2 ou superior no computador de compilacao.' }
+# Probe the compiler itself; Windows file metadata can incorrectly report 0.0.0.0.
+$probe = Join-Path $env:TEMP 'forma3d-inno-probe.iss'
+@'
+#if Ver < EncodeVer(6,5,2)
+  #error Inno Setup 6.5.2 or newer required.
+#endif
+[Setup]
+AppName=Forma3D Probe
+AppVersion=1.0
+DefaultDirName={tmp}\Forma3DProbe
+Uninstallable=no
+Output=no
+'@ | Set-Content -Path $probe -Encoding ASCII
+Write-Host 'Validando compilador Inno Setup antes dos downloads.'
+& $iscc $probe
+Native-Ok
+Remove-Item $probe -ErrorAction SilentlyContinue
+
 python -m pip install -r requirements.txt openskp==1.8.0 pyinstaller
 Native-Ok
 python -m unittest -v test_engine
@@ -62,9 +82,8 @@ try {
   if (!$server.HasExited) { Stop-Process -Id $server.Id -Force }
 }
 Copy-Item README.md (Join-Path $root 'LEIA-ME.txt')
-$iscc = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
-if (!(Test-Path $iscc)) { throw 'Instale Inno Setup 6.5.2 ou superior no computador de compilação.' }
-if ([version](Get-Item $iscc).VersionInfo.ProductVersion -lt [version]'6.5.2') { throw 'Inno Setup precisa ser >= 6.5.2 para um EXE grande.' }
+$payloadBytes = (Get-ChildItem -LiteralPath $root -Recurse -File | Measure-Object -Property Length -Sum).Sum
+Write-Host "Tamanho do pacote antes da compressao: $payloadBytes bytes"
 Write-Host 'Compactando instalador offline.'
 & $iscc installer.iss
 Native-Ok
