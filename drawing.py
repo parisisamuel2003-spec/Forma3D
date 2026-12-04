@@ -24,14 +24,15 @@ def shapes(parts, yaw=.65, pitch=.38, hide=False):
     out=[]
     for k in order:
         p=parts[k];pts=[proj(q) for q in p.points]
-        for i,f in enumerate(FACES):
+        for i,f in enumerate(p.faces):
             poly=[pts[k] for k in f]; area=sum(poly[j][0]*poly[(j+1)%len(poly)][1]-poly[(j+1)%len(poly)][0]*poly[j][1] for j in range(len(poly)))
             if area<=1e-7: continue
-            factor=[.8,.95,.78,.82,.9,1][i]
-            out.append((sum(q[2] for q in poly)/4,[(q[0],q[1]) for q in poly],tuple(int(v*factor) for v in p.color)))
+            factor=[.8,.95,.78,.82,.9,1][i%6]
+            out.append((sum(q[2] for q in poly)/len(poly),[(q[0],q[1]) for q in poly],tuple(int(v*factor) for v in p.color)))
     return out
 
 def fit(sh,x,y,w,h):
+    if not sh: return lambda a,b:(x+w/2,y+h/2)
     pts=[p for _,poly,_ in sh for p in poly]; lo=[min(p[i] for p in pts) for i in (0,1)]; hi=[max(p[i] for p in pts) for i in (0,1)]
     sc=min(w/max(hi[0]-lo[0],1),h/max(hi[1]-lo[1],1)); return lambda a,b:(x+w/2+(a-(lo[0]+hi[0])/2)*sc,y+h/2+(b-(lo[1]+hi[1])/2)*sc)
 
@@ -47,6 +48,7 @@ def pdf(s,parts,path,name):
         for _,poly,col in sh:
             pp=cv.beginPath(); pp.moveTo(*tr(*poly[0])); [pp.lineTo(*tr(*q)) for q in poly[1:]]; pp.close(); cv.setFillColorRGB(*(v/255 for v in col)); cv.setStrokeColorRGB(.32,.35,.38); cv.setLineWidth(.45); cv.drawPath(pp,fill=1,stroke=1)
         if i in (1,2,3):
+            if not sh: continue
             pts=[q for _,poly,_ in sh for q in poly]; a=min(q[0] for q in pts); b=max(q[0] for q in pts); c=min(q[1] for q in pts); d=max(q[1] for q in pts); x0,y0=tr(a,c); x1,y1=tr(b,d); cv.setStrokeColorRGB(.25,.30,.35); cv.setFillColorRGB(.15,.17,.2); cv.setLineWidth(.6); cv.setFont('Helvetica',10)
             for xx in (x0,x1): cv.line(xx,y0-3,xx,y0-17)
             cv.line(x0,y0-12,x1,y0-12); cv.drawCentredString((x0+x1)/2,y0-24,f'{(s.profundidade if i==2 else s.largura):g} cm')
