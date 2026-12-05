@@ -45,7 +45,7 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.5.6').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.5.7').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
@@ -407,9 +407,12 @@ class App(tk.Tk):
         if not folder:return
         s,p=self.spec,self.parts; root=Path(folder); name=('Forma3D_PREVIA' if self.preview_meta else 'Forma3D_'+s.tipo); fmt=self.format.get(); errors=[]; done=[]
         tasks={'SKP moderno':lambda:skp(s,p,root/(name+'.skp')),'SKP legado':lambda:skp(s,p,root/(name+'_legado.skp'),False),'DXF faces':lambda:dxf(s,p,root/(name+'_faces.dxf'),faces=True),'DXF 3D':lambda:dxf(s,p,root/(name+'_3D.dxf')),'DXF 2D':lambda:dxf(s,p,root/(name+'_2D.dxf'),True),'STL':lambda:stl(p,root/(name+'.stl')),'PDF vistas':lambda:pdf(s,p,root/(name+'.pdf'),name),'CSV peças':lambda:cutlist(p,root/(name+'_pecas.csv'))}
-        if s.tipo=='personalizado' and any(x.shape!='box' for x in p):
+        if s.tipo=='personalizado' and any(x.shape=='cylinder' for x in p):
             if fmt=='DXF 2D': return self.error('DXF 2D de cilindros ainda não suportado. Use DXF faces ou PDF vistas.')
             tasks.pop('DXF 2D')
+        if any(x.shape=='profile' for x in p):
+            if fmt=='CSV peças': return self.error('O CSV não representa recortes de contorno. Use DXF 2D ou SKP.')
+            tasks.pop('CSV peças')
         selected=[k for k in tasks if k!='SKP legado'] if fmt=='Pacote completo' else [fmt]
         for k in selected:
             try:tasks[k]();done.append(k)
