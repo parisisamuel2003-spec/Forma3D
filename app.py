@@ -14,7 +14,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title('Forma3D | Studio de mobiliário'); self.geometry('1180x790'); self.minsize(920,680); self.configure(bg='#eef1f5'); self.path=None; self.im=None; self.parts=[]; self.spec=None; self.yaw=.65; self.pitch=.38; self.last=None; self.busy=False; self.reference_revision=0; self.analysis_revision=0
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')])
-        header=ttk.Frame(self,padding=(20,12)); header.pack(fill='x'); ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left'); ttk.Label(header,text='STUDIO DE MOBILIÁRIO / 0.5.3').pack(side='left',padx=18); ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right'); ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=8)
+        header=ttk.Frame(self,padding=(20,12)); header.pack(fill='x'); ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left'); ttk.Label(header,text='STUDIO DE MOBILIÁRIO / 0.5.4').pack(side='left',padx=18); ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right'); ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=8)
         main=ttk.Panedwindow(self,orient='horizontal'); main.pack(fill='both',expand=True,padx=18,pady=(0,8)); leftwrap=ttk.Frame(main,padding=5); right=ttk.Frame(main,padding=10); main.add(leftwrap,weight=0); main.add(right,weight=1); scroll=tk.Canvas(leftwrap,width=370,bg='#eef1f5',highlightthickness=0); bar=ttk.Scrollbar(leftwrap,orient='vertical',command=scroll.yview); scroll.configure(yscrollcommand=bar.set); bar.pack(side='right',fill='y'); scroll.pack(side='left',fill='both',expand=True); left=ttk.Frame(scroll,padding=5); win=scroll.create_window(0,0,window=left,anchor='nw'); left.bind('<Configure>',lambda e:scroll.configure(scrollregion=scroll.bbox('all'))); scroll.bind('<Configure>',lambda e:scroll.itemconfigure(win,width=e.width))
         ttk.Label(left,text='01  Referência').pack(anchor='w'); self.ref=tk.Canvas(left,width=320,height=112,bg='white',highlightthickness=0); self.ref.pack(fill='x',pady=5); self.ref.create_text(160,56,text='Nenhuma imagem selecionada',fill='#607085')
         r=ttk.Frame(left); r.pack(fill='x'); ttk.Button(r,text='Imagem / PDF',command=self.select).pack(side='left'); self.page=tk.StringVar(value='1'); ttk.Label(r,text='Pág.').pack(side='left',padx=(8,3)); ttk.Entry(r,textvariable=self.page,width=4).pack(side='left'); ttk.Button(r,text='Ver',command=self.refresh_reference).pack(side='left',padx=3)
@@ -27,7 +27,7 @@ class App(tk.Tk):
         self.fundo=tk.BooleanVar(value=True); ttk.Checkbutton(form,text='Com fundo',variable=self.fundo).grid(row=11,column=1,sticky='w'); self.confirm=tk.BooleanVar(value=False); ttk.Checkbutton(left,text='Conferi as medidas e hipóteses',variable=self.confirm).pack(anchor='w'); ttk.Button(left,text='Gerar modelo manual',style='Accent.TButton',command=self.generate).pack(fill='x',pady=5)
         ttk.Label(right,text='03  Modelo e exportação').pack(anchor='w'); self.canvas=tk.Canvas(right,bg='#ffffff',highlightthickness=0); self.canvas.pack(fill='both',expand=True,pady=6); self.canvas.bind('<Configure>',lambda e:self.render()); self.canvas.bind('<ButtonPress-1>',self.drag_start); self.canvas.bind('<B1-Motion>',self.drag); self.hide=tk.BooleanVar(); rr=ttk.Frame(right); rr.pack(fill='x'); ttk.Checkbutton(rr,text='Ocultar frentes',variable=self.hide,command=self.render).pack(side='left'); ttk.Button(rr,text='Isométrica',command=lambda:self.view(.65,.38)).pack(side='right'); ttk.Button(rr,text='Superior',command=lambda:self.view(0,math.pi/2)).pack(side='right'); ttk.Button(rr,text='Frontal',command=lambda:self.view(0,0)).pack(side='right')
         self.questions_panel=ttk.Frame(right,padding=(3,4)); self.questions_panel.pack(fill='x',before=rr)
-        self.answers={}; self.cabinet_inputs={}; self.cabinet_mode=False; self.preview_meta=None
+        self.answers={}; self.cabinet_inputs={}; self.cabinet_mode=False; self.preview_meta=None; self.visual_draft=None; self.reference_preview=None
         self.notes=tk.Text(right,height=4,wrap='word',font=('Segoe UI',10),relief='flat'); self.notes.pack(fill='x',pady=8); self.note('Importe um desenho cotado e clique em Gerar 3D com IA local. Medidas adicionais são opcionais. Confira o modelo antes de exportar.')
         rr=ttk.Frame(right); rr.pack(fill='x'); self.format=tk.StringVar(value='SKP moderno'); ttk.Combobox(rr,values=['SKP moderno','SKP legado','DXF faces','DXF 3D','DXF 2D','STL','PDF vistas','CSV peças','Pacote completo'],textvariable=self.format,state='readonly',width=19).pack(side='left'); ttk.Button(rr,text='Exportar',style='Accent.TButton',command=self.export).pack(side='left',padx=8); self.status=tk.StringVar(value='Pronto • IA local opcional'); ttk.Label(self,textvariable=self.status,padding=(20,6)).pack(fill='x')
         st.configure('Analysis.Horizontal.TProgressbar',background='#2563a6',troughcolor='#dbe3ed',borderwidth=0,thickness=12)
@@ -82,7 +82,7 @@ class App(tk.Tk):
             self.progress_title.set('Análise interrompida'); self.progress_detail.set('Consulte o motivo apresentado nas observações.')
 
     def clear_model(self):
-        self.parts=[]; self.spec=None; self.preview_meta=None; self.confirm.set(False); self.render()
+        self.parts=[]; self.spec=None; self.preview_meta=None; self.visual_draft=None; self.confirm.set(False); self.render()
     def changed(self,*args):
         self.analysis_revision+=1; self.ai_session={}; self.clear_questions(); self.ai_btn.configure(text='Gerar 3D com IA local'); self.clear_model()
     def note(self,t): self.notes.delete('1.0','end'); self.notes.insert('1.0',t)
@@ -98,6 +98,7 @@ class App(tk.Tk):
         try:
             self.im,self.text,n=load_reference(self.path,int(self.page.get())-1); im=self.im.copy(); im.thumbnail((310,105)); self.thumb=ImageTk.PhotoImage(im); self.ref.delete('all'); self.ref.create_image(160,56,image=self.thumb); self.status.set(f'Referência: {Path(self.path).name} • {n} página(s)'); self.confirm.set(False)
         except Exception as e: self.im=None; self.error(e)
+        self.render()
     def error(self,e): self.status.set('Não concluído'); messagebox.showerror('Forma3D',str(e))
     def clear_questions(self):
         for child in self.questions_panel.winfo_children(): child.destroy()
@@ -158,7 +159,7 @@ class App(tk.Tk):
         if not reply and session.get('resolved_text'): ins+='\nRespostas anteriores:\n'+session['resolved_text']
         revision=self.analysis_revision; self.busy=True; self.ai_btn.state(['disabled']); self.status.set('Processando localmente'); self.progress_begin(setup)
         def job():
-            try: data=analyze(im,text,ins,progress=lambda msg:self.after(0,lambda m=msg:self.progress_stage(m,revision)),session=session,cabinet_answers=values,manual_cabinet=manual); self.after(0,lambda:self.ai_result(data,revision,session,manual))
+            try: data=analyze(im,text,ins,progress=lambda msg:self.after(0,lambda m=msg:self.progress_stage(m,revision)),session=session,cabinet_answers=values,manual_cabinet=manual,on_preview=lambda draft:self.after(0,lambda d=draft:self.show_visual_draft(d,revision))); self.after(0,lambda:self.ai_result(data,revision,session,manual))
             except Exception as e: msg=str(e); self.after(0,lambda:self.ai_error(msg,revision))
         threading.Thread(target=job,daemon=True).start()
     def ai_error(self,msg,revision):
@@ -167,6 +168,16 @@ class App(tk.Tk):
         self.progress_finish('error')
         self.note('A tentativa falhou. A prévia anterior, se houver, foi mantida.\n'+msg)
         self.error('Não foi possível concluir a análise.\n'+msg)
+    def show_visual_draft(self,draft,revision):
+        if revision!=self.analysis_revision or not isinstance(draft,dict): return
+        if not self.parts or self.visual_draft is not None or self.preview_meta is not None:
+            self.visual_draft=draft
+            self.preview_meta=None; self.confirm.set(False)
+            if draft.get('model'):
+                self.spec,self.parts,_,_=parse_geometry(draft['model'])
+            else:
+                self.spec=None; self.parts=[]
+            self.render()
     def ai_result(self,data,revision,session,manual=False):
         self.busy=False; self.ai_btn.state(['!disabled'])
         if revision!=self.analysis_revision: self.progress_finish('stale'); return
@@ -175,6 +186,7 @@ class App(tk.Tk):
             self.ai_session=session
             meta=data.get('cabinet_preview')
             if questions:
+                if data.get('visual_draft'): self.show_visual_draft(data['visual_draft'],revision)
                 if meta is not None: self.show_cabinet(meta,manual)
                 else: self.show_questions(questions)
                 self.ai_btn.configure(text='Continuar com as respostas')
@@ -183,14 +195,14 @@ class App(tk.Tk):
                 self.status.set('Responda abaixo da prévia. O trabalho anterior foi preservado.')
                 return
             if meta is not None:
-                self.preview_meta=meta; self.spec=spec; self.parts=parts; self.confirm.set(False)
+                self.visual_draft=None; self.preview_meta=meta; self.spec=spec; self.parts=parts; self.confirm.set(False)
                 self.show_cabinet(meta,manual); self.render(); self.progress_finish('success')
                 self.progress_title.set('Prévia do armário pronta')
                 self.ai_btn.configure(text='Aplicar cotas na prévia')
                 self.note('PRÉVIA • não usar para fabricação.\n'+'\n'.join(warnings))
                 self.status.set(f'{len(parts)} peças • {spec.largura*10:g} × {spec.altura*10:g} × {spec.profundidade*10:g} mm')
                 return
-            self.clear_questions(); self.preview_meta=None
+            self.clear_questions(); self.preview_meta=None; self.visual_draft=None
             self.ai_btn.configure(text='Gerar 3D com IA local'); self.ai_session={}; self.spec=spec; self.parts=parts; self.confirm.set(False); self.render(); self.progress_finish('success')
             overlaps=[]
             for i,p in enumerate(parts):
@@ -212,16 +224,28 @@ class App(tk.Tk):
         except Exception as e: self.error(e); return False
     def render(self):
         c=self.canvas;c.delete('all'); w=c.winfo_width();h=c.winfo_height()
-        if not self.parts: c.create_text(w/2,h/2,text='Seu modelo aparecerá aqui',fill='#62758b',font=('Segoe UI',14));return
+        if not self.parts:
+            if self.im is not None and w>35 and h>65:
+                ref=self.im.copy(); ref.thumbnail((w-25,h-52)); self.reference_preview=ImageTk.PhotoImage(ref)
+                c.create_image(w/2,h/2+14,image=self.reference_preview)
+                label='REFERÊNCIA 2D • faltam cotas para montar o volume 3D' if self.visual_draft else 'REFERÊNCIA 2D • aguardando análise'
+                c.create_text(12,12,anchor='nw',text=label,fill='#33465c',font=('Segoe UI',10,'bold'))
+            else: c.create_text(w/2,h/2,text='Importe uma imagem ou PDF',fill='#62758b',font=('Segoe UI',14))
+            return
         sh=shapes(self.parts,self.yaw,self.pitch,self.hide.get()); tr=fit(sh,25,25,max(1,w-50),max(1,h-60))
         for _,poly,col in sh:
             pts=[v for q in poly for v in (tr(*q)[0],h-tr(*q)[1])]; c.create_polygon(pts,fill='#%02x%02x%02x'%col,outline='#65707a',width=1)
+        draft_label={'envelope':'VOLUME EXTERNO • geometria ainda não modelada','partial':'PRÉVIA PARCIAL • faltam peças'}.get((self.visual_draft or {}).get('kind'))
+        if draft_label:
+            c.create_text(12,12,anchor='nw',text=draft_label,fill='#995a18',font=('Segoe UI',10,'bold'))
+            return
         c.create_text(12,12,anchor='nw',text=f'{('PRÉVIA' if self.preview_meta else self.spec.tipo.upper())}   {self.spec.largura:g} × {self.spec.altura:g} × {self.spec.profundidade:g} cm',fill='#33465c')
     def drag_start(self,e):self.last=(e.x,e.y)
     def drag(self,e):
         if self.last:self.yaw+=(e.x-self.last[0])*.012; self.pitch=max(-1.5,min(1.5,self.pitch+(e.y-self.last[1])*.008));self.last=(e.x,e.y);self.render()
     def view(self,y,p):self.yaw=y;self.pitch=p;self.render()
     def save_project(self):
+        if self.visual_draft: return self.error('Finalize as cotas e peças antes de salvar como projeto. Esta prévia é só visual.')
         try:
             s=self.spec if self.spec is not None else self.read_spec(); data=geometry_json(s,self.parts) if s.tipo=='personalizado' else asdict(s); f=filedialog.asksaveasfilename(defaultextension='.json',filetypes=[('Projeto Forma3D','*.json')])
             if self.preview_meta: data['cabinet_preview']=self.preview_meta
@@ -235,7 +259,7 @@ class App(tk.Tk):
             if 'pieces' in data:
                 spec,parts,questions,warnings=parse_geometry(data)
                 if questions: raise ValueError('Projeto incompleto.')
-                self.analysis_revision+=1; self.ai_session={}; self.clear_questions()
+                self.analysis_revision+=1; self.ai_session={}; self.visual_draft=None; self.clear_questions()
                 self.preview_meta=data.get('cabinet_preview') if isinstance(data.get('cabinet_preview'),dict) else None
                 self.spec=spec;self.parts=parts;self.confirm.set(False);self.render()
                 if self.preview_meta: self.show_cabinet(self.preview_meta,manual=True)
@@ -246,6 +270,7 @@ class App(tk.Tk):
         except Exception as e:self.error(e)
     def export(self):
         if self.busy: return self.error('A análise ainda está em andamento.')
+        if self.visual_draft: return self.error('A prévia parcial não pode ser exportada como modelo técnico.')
         if self.preview_meta:
             if self.format.get() not in ('SKP moderno','SKP legado','PDF vistas'):
                 return self.error('Prévia: exporte apenas SKP ou PDF para revisão. Não é uma lista de fabricação.')
