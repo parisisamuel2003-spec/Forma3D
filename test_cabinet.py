@@ -111,3 +111,8 @@ class Cabinets(TestCase):
             self.assertEqual(len(p),6);self.assertFalse(q)
             skp(s,p,root/'Forma3D_PREVIA.skp')
             self.assertGreater((root/'Forma3D_PREVIA.skp').stat().st_size,100)
+            from openskp import SkpFile
+            parsed=SkpFile.open(root/'Forma3D_PREVIA.skp').parse()
+            self.assertEqual(len(parsed.definitions),6)
+            self.assertEqual(len(parsed.root.instances),6)
+            self.assertEqual(sorted(round(vision.math.dist(c.a,c.b)*25.4) for c in parsed.dimensions),[380,650,1100])
