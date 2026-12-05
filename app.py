@@ -13,7 +13,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title('Forma3D | Studio de mobiliário'); self.geometry('1180x790'); self.minsize(920,680); self.configure(bg='#eef1f5'); self.path=None; self.im=None; self.parts=[]; self.spec=None; self.yaw=.65; self.pitch=.38; self.last=None; self.busy=False; self.reference_revision=0; self.analysis_revision=0
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')])
-        header=ttk.Frame(self,padding=(20,12)); header.pack(fill='x'); ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left'); ttk.Label(header,text='STUDIO DE MOBILIÁRIO / 0.5.1').pack(side='left',padx=18); ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right'); ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=8)
+        header=ttk.Frame(self,padding=(20,12)); header.pack(fill='x'); ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left'); ttk.Label(header,text='STUDIO DE MOBILIÁRIO / 0.5.2').pack(side='left',padx=18); ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right'); ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=8)
         main=ttk.Panedwindow(self,orient='horizontal'); main.pack(fill='both',expand=True,padx=18,pady=(0,8)); leftwrap=ttk.Frame(main,padding=5); right=ttk.Frame(main,padding=10); main.add(leftwrap,weight=0); main.add(right,weight=1); scroll=tk.Canvas(leftwrap,width=370,bg='#eef1f5',highlightthickness=0); bar=ttk.Scrollbar(leftwrap,orient='vertical',command=scroll.yview); scroll.configure(yscrollcommand=bar.set); bar.pack(side='right',fill='y'); scroll.pack(side='left',fill='both',expand=True); left=ttk.Frame(scroll,padding=5); win=scroll.create_window(0,0,window=left,anchor='nw'); left.bind('<Configure>',lambda e:scroll.configure(scrollregion=scroll.bbox('all'))); scroll.bind('<Configure>',lambda e:scroll.itemconfigure(win,width=e.width))
         ttk.Label(left,text='01  Referência').pack(anchor='w'); self.ref=tk.Canvas(left,width=320,height=112,bg='white',highlightthickness=0); self.ref.pack(fill='x',pady=5); self.ref.create_text(160,56,text='Nenhuma imagem selecionada',fill='#607085')
         r=ttk.Frame(left); r.pack(fill='x'); ttk.Button(r,text='Imagem / PDF',command=self.select).pack(side='left'); self.page=tk.StringVar(value='1'); ttk.Label(r,text='Pág.').pack(side='left',padx=(8,3)); ttk.Entry(r,textvariable=self.page,width=4).pack(side='left'); ttk.Button(r,text='Ver',command=self.refresh_reference).pack(side='left',padx=3)
@@ -40,7 +40,7 @@ class App(tk.Tk):
         self.activity_bar.pack(fill='x')
         self.progress_detail=tk.StringVar(value='')
         ttk.Label(self.progress_panel,textvariable=self.progress_detail,wraplength=680).pack(anchor='w',pady=(5,0))
-        self.progress_started=None; self.progress_timer=None
+        self.progress_started=None; self.progress_timer=None; self.ai_session={}
         for v in [*self.vars.values(),self.fundo]: v.trace_add('write',self.changed)
     def progress_begin(self,setup):
         self.progress_started=time.monotonic()
@@ -80,14 +80,14 @@ class App(tk.Tk):
     def clear_model(self):
         self.parts=[]; self.spec=None; self.confirm.set(False); self.render()
     def changed(self,*args):
-        self.analysis_revision+=1; self.clear_model()
+        self.analysis_revision+=1; self.ai_session={}; self.ai_btn.configure(text='Gerar 3D com IA local'); self.clear_model()
     def note(self,t): self.notes.delete('1.0','end'); self.notes.insert('1.0',t)
     def select(self):
         f=filedialog.askopenfilename(filetypes=[('Referências','*.png *.jpg *.jpeg *.webp *.bmp *.pdf')])
         if f: self.path=f; self.page.set('1'); self.refresh_reference()
     def refresh_reference(self):
         if not self.path:return
-        self.reference_revision+=1; self.analysis_revision+=1; self.clear_model(); self.im=None
+        self.reference_revision+=1; self.analysis_revision+=1; self.ai_session={}; self.ai_btn.configure(text='Gerar 3D com IA local'); self.clear_model(); self.im=None
         self.note('Nova referência. Analise a imagem ou preencha os parâmetros novamente.')
         for v in self.vars.values(): v.set('')
         self.fundo.set(False)
@@ -100,9 +100,9 @@ class App(tk.Tk):
         if self.im is None: return self.error('Selecione uma imagem ou PDF primeiro.')
         setup=needs_setup()
         if setup and not messagebox.askyesno('Preparação inicial','O Forma3D precisa baixar o motor e o modelo de IA uma única vez (vários GB). Reserve espaço livre e mantenha a internet ligada. Depois disso, a análise funciona offline e as referências ficam neste computador. Iniciar preparação?'): return
-        im=self.im.copy(); text=self.text; ins=self.instructions.get('1.0','end').strip(); self.clear_model(); revision=self.analysis_revision; self.busy=True; self.ai_btn.state(['disabled']); self.status.set('IA local em execução'); self.progress_begin(setup)
+        im=self.im.copy(); text=self.text; ins=self.instructions.get('1.0','end').strip(); session=dict(self.ai_session); self.clear_model(); revision=self.analysis_revision; self.busy=True; self.ai_btn.state(['disabled']); self.status.set('IA local em execução'); self.progress_begin(setup)
         def job():
-            try: data=analyze(im,text,ins,progress=lambda msg:self.after(0,lambda m=msg:self.progress_stage(m,revision))); self.after(0,lambda:self.ai_result(data,revision))
+            try: data=analyze(im,text,ins,progress=lambda msg:self.after(0,lambda m=msg:self.progress_stage(m,revision)),session=session); self.after(0,lambda:self.ai_result(data,revision,session))
             except Exception as e: msg=str(e); self.after(0,lambda:self.ai_error(msg,revision))
         threading.Thread(target=job,daemon=True).start()
     def ai_error(self,msg,revision):
@@ -111,14 +111,15 @@ class App(tk.Tk):
         self.progress_finish('error')
         self.clear_model(); self.note('A análise falhou. Nenhum modelo foi gerado.\n'+msg)
         self.error('Não foi possível concluir a análise.\n'+msg)
-    def ai_result(self,data,revision):
+    def ai_result(self,data,revision,session):
         self.busy=False; self.ai_btn.state(['!disabled'])
         if revision!=self.analysis_revision: self.progress_finish('stale'); return
         try:
             spec,parts,questions,warnings=parse_geometry(data)
+            self.ai_session=session
             if questions:
-                self.progress_finish('questions'); self.clear_model(); self.note('Informações necessárias:\n'+'\n'.join(questions)+'\n'+'\n'.join(warnings)); self.status.set('Responda nas instruções e gere novamente.'); return
-            self.spec=spec; self.parts=parts; self.confirm.set(False); self.render(); self.progress_finish('success')
+                self.ai_btn.configure(text='Continuar com as respostas'); self.progress_finish('questions'); self.clear_model(); self.note('Informações necessárias:\n'+'\n'.join(questions)+'\n'+'\n'.join(warnings)); self.status.set('Responda no campo de instruções e clique em Continuar. As cotas já lidas serão preservadas.'); self.instructions.focus_set(); return
+            self.ai_btn.configure(text='Gerar 3D com IA local'); self.ai_session={}; self.spec=spec; self.parts=parts; self.confirm.set(False); self.render(); self.progress_finish('success')
             overlaps=[]
             for i,p in enumerate(parts):
                 for q in parts[i+1:]:

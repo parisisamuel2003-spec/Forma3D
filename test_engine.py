@@ -98,6 +98,34 @@ class Tests(unittest.TestCase):
             data=vision.analyze(Image.new('RGB',(50,50)),'','')
             self.assertTrue(data['questions'])
             self.assertFalse(data['pieces'])
+    def test_deduce_dimensions(self):
+        import vision
+        facts={'measurements':[{'name':'total','mm':1100,'source':'cota frontal'},
+            {'name':'folga','mm':4,'source':'cota folgas'}],
+            'relations':[{'terms':[{'name':'total','coefficient':1},{'name':'porta','coefficient':-2},{'name':'folga','coefficient':-1}],
+                          'rhs_mm':0,'source':'duas portas iguais e folga cotada'}]}
+        derived,warnings=vision.solve_measurements(facts)
+        self.assertEqual(len(derived),1)
+        self.assertIn('porta = 548 mm',derived[0])
+        self.assertEqual(warnings,[])
+        facts['measurements']=facts['measurements'][:1]
+        self.assertEqual(vision.solve_measurements(facts)[0],[])
+    def test_resume_without_ocr(self):
+        from unittest.mock import patch
+        from PIL import Image
+        import vision
+        facts={'views':[],'dimensions':[],'components':[],'uncertainties':['Espessura?']}
+        missing={'unit':'mm','questions':['Qual a espessura?'],'warnings':[],'overall_mm':[],'pieces':[]}
+        good={'unit':'mm','questions':[],'warnings':[],'overall_mm':[1200,600,18],
+              'pieces':[{'name':'Painel','shape':'box','origin_mm':[0,0,0],'size_mm':[1200,600,18]}]}
+        session={}; im=Image.new('RGB',(50,50))
+        with patch('vision.offline_ocr',return_value='1200 mm') as ocr,patch('vision._chat',side_effect=[facts,missing,good]) as chat:
+            self.assertTrue(vision.analyze(im,'','',session=session)['questions'])
+            self.assertEqual(len(parse_geometry(vision.analyze(im,'','Espessura 18 mm',session=session))[1]),1)
+            self.assertEqual(ocr.call_count,1)
+            self.assertEqual(chat.call_count,3)
+            self.assertIn('Espessura 18 mm',chat.call_args_list[-1].args[2])
 if __name__=='__main__':unittest.main()
+
 
 

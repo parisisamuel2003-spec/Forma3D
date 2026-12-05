@@ -122,7 +122,7 @@ jobs:
             Set-Content -Path $file -Value 'preservar' -Encoding ASCII
           }
           Set-Content (Join-Path $target 'Forma3D.exe') 'versao anterior'
-          $exe = (Resolve-Path output\Forma3D_Atualizacao_0.5.1.exe).Path
+          $exe = (Resolve-Path output\Forma3D_Atualizacao_0.5.2.exe).Path
           $log = Join-Path $env:TEMP 'Forma3D-update.log'
           $args = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="{0}" /LOG="{1}"' -f $target,$log
           $p = Start-Process $exe -ArgumentList $args -Wait -PassThru
@@ -139,7 +139,7 @@ jobs:
           Get-FileHash $exe -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
-          name: Forma3D-Atualizacao-0.5.1
-          path: output/Forma3D_Atualizacao_0.5.1.exe
+          name: Forma3D-Atualizacao-0.5.2
+          path: output/Forma3D_Atualizacao_0.5.2.exe
           retention-days: 3
           if-no-files-found: error
