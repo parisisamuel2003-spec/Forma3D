@@ -80,7 +80,8 @@ def parse_geometry(data):
     lo=[min(p.xyz[i] for p in parts) for i in range(3)]
     bounds=[max(p.xyz[i]+p.size[i] for p in parts)-lo[i] for i in range(3)]
     overall=vec(data.get('overall_mm'),True)
-    if any(abs(a-b)>0.5 for a,b in zip(bounds,overall)): raise ValueError('Geometria não corresponde às cotas gerais declaradas.')
+    differences=[f'{axis}: declarado {expected:g} mm, gerado {actual:g} mm (diferença {actual-expected:+g} mm)' for axis,actual,expected in zip(('largura','profundidade','altura'),bounds,overall) if abs(actual-expected)>0.5]
+    if differences: raise ValueError('Geometria não corresponde às cotas gerais declaradas. '+'; '.join(differences))
     for p in parts: p.xyz=tuple(p.xyz[i]-lo[i] for i in range(3))
     w,d,h=bounds
     spec=Spec(tipo='personalizado',largura=w/10,altura=h/10,profundidade=d/10,espessura=0,prateleiras=0,material='Peças individuais')

@@ -74,5 +74,30 @@ class Tests(unittest.TestCase):
             data=vision.analyze(Image.new('RGB',(50,50)),'','')
             self.assertIsNone(parse_geometry(data)[0])
             self.assertTrue(data['warnings'])
+    def test_dimension_diagnostic(self):
+        data={'unit':'mm','questions':[],'warnings':[],'overall_mm':[1200,600,18],
+              'pieces':[{'name':'Painel','shape':'box','origin_mm':[0,0,0],'size_mm':[1100,600,18]}]}
+        with self.assertRaisesRegex(ValueError,'largura: declarado 1200 mm, gerado 1100 mm'):
+            parse_geometry(data)
+    def test_second_repair_and_progress(self):
+        from unittest.mock import patch
+        from PIL import Image
+        import vision
+        facts={'views':[],'dimensions':[],'components':[],'uncertainties':[]}
+        good={'unit':'mm','questions':[],'warnings':[],'overall_mm':[1200,600,18],
+              'pieces':[{'name':'Painel','shape':'box','origin_mm':[0,0,0],'size_mm':[1200,600,18]}]}
+        bad=dict(good,overall_mm=[1300,600,18])
+        progress=[]
+        with patch('vision.offline_ocr',return_value='1200 mm'),patch('vision._chat',side_effect=[facts,bad,bad,good]) as chat:
+            data=vision.analyze(Image.new('RGB',(50,50)),'','',progress.append)
+            self.assertEqual(parse_geometry(data)[0].largura,120)
+            self.assertEqual(chat.call_count,4)
+            self.assertTrue(progress[-1].startswith('5/5'))
+            self.assertIn('declarado 1300 mm',chat.call_args_list[-1].args[2])
+        with patch('vision.offline_ocr',return_value=''),patch('vision._chat',side_effect=[facts,bad,bad,bad]):
+            data=vision.analyze(Image.new('RGB',(50,50)),'','')
+            self.assertTrue(data['questions'])
+            self.assertFalse(data['pieces'])
 if __name__=='__main__':unittest.main()
+
 

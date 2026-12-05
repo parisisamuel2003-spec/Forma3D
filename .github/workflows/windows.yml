@@ -17,6 +17,7 @@ on:
       - 'requirements.txt'
       - 'build_offline.ps1'
       - 'installer.iss'
+      - 'installer_update.iss'
       - '.github/workflows/windows.yml'
 concurrency:
   group: forma3d-windows-${{ github.ref }}
@@ -37,7 +38,7 @@ jobs:
       - run: python -m py_compile app.py runtime.py vision.py
       - run: python -c "from engine import Spec,build,skp; s=Spec(); skp(s,build(s),'smoke.skp')"
   portable:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[full-offline]')
+    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[full-offline]') && !contains(github.event.head_commit.message, '[app-update]'))
     needs: tests
     runs-on: windows-2022
     timeout-minutes: 25
@@ -90,4 +91,55 @@ jobs:
           path: output/Forma3D_Offline*
           retention-days: 1
           compression-level: 0
+          if-no-files-found: error
+  app_update:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[app-update]')
+    needs: tests
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt openskp==1.8.0 pyinstaller
+      - run: python -m PyInstaller --noconfirm --clean --onedir --windowed --name Forma3D --collect-all openskp --collect-all ezdxf --collect-all pymupdf app.py
+      - name: Compilar atualizador leve e testar preservacao dos dados
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc)) { choco upgrade innosetup --yes --no-progress; if ($LASTEXITCODE -ne 0) { throw 'Falha Inno Setup' } }
+          foreach ($p in @('ai','models','tessdata','bootstrap.flag')) { if (Test-Path "dist\Forma3D\$p") { throw "Payload indevido: $p" } }
+          & $iscc installer_update.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Falha compilacao atualizador' }
+          $target = Join-Path $env:TEMP 'Forma3D-Update-Test'
+          New-Item -ItemType Directory -Force $target | Out-Null
+          $sentinels = @('ai\ollama.exe','models\blobs\sentinel','models\manifests\registry.ollama.ai\library\qwen3.5\9b-q4_K_M','tessdata\por.traineddata','tessdata\eng.traineddata','projeto.json')
+          foreach ($p in $sentinels) {
+            $file=Join-Path $target $p
+            New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
+            Set-Content -Path $file -Value 'preservar' -Encoding ASCII
+          }
+          Set-Content (Join-Path $target 'Forma3D.exe') 'versao anterior'
+          $exe = (Resolve-Path output\Forma3D_Atualizacao_0.5.1.exe).Path
+          $log = Join-Path $env:TEMP 'Forma3D-update.log'
+          $args = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="{0}" /LOG="{1}"' -f $target,$log
+          $p = Start-Process $exe -ArgumentList $args -Wait -PassThru
+          if (Test-Path $log) { Get-Content $log -Tail 40 }
+          if ($p.ExitCode -ne 0) { throw "Falha instalacao atualizacao: $($p.ExitCode)" }
+          foreach ($file in $sentinels) { if ((Get-Content (Join-Path $target $file) -Raw).Trim() -ne 'preservar') { throw "Dados alterados: $file" } }
+          if ((Get-FileHash (Join-Path $target 'Forma3D.exe')).Hash -ne (Get-FileHash dist\Forma3D\Forma3D.exe).Hash) { throw 'EXE nao atualizado' }
+          $program = Start-Process (Join-Path $target 'Forma3D.exe') -WorkingDirectory $target -PassThru
+          Start-Sleep 8
+          if ($program.HasExited) { throw "Aplicativo encerrou: $($program.ExitCode)" }
+          Stop-Process -Id $program.Id -Force
+          Write-Host 'Atualizacao instalada, dados preservados e aplicativo aberto. IA simulada neste teste; nao houve download de modelos.'
+          Get-Item $exe | Select-Object Name,Length
+          Get-FileHash $exe -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Forma3D-Atualizacao-0.5.1
+          path: output/Forma3D_Atualizacao_0.5.1.exe
+          retention-days: 3
           if-no-files-found: error

@@ -1,6 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
-import threading, json, math
+import threading, json, math, time
 from pathlib import Path
 from dataclasses import asdict
 from PIL import ImageTk
@@ -13,7 +13,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title('Forma3D | Studio de mobiliário'); self.geometry('1180x790'); self.minsize(920,680); self.configure(bg='#eef1f5'); self.path=None; self.im=None; self.parts=[]; self.spec=None; self.yaw=.65; self.pitch=.38; self.last=None; self.busy=False; self.reference_revision=0; self.analysis_revision=0
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')])
-        header=ttk.Frame(self,padding=(20,12)); header.pack(fill='x'); ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left'); ttk.Label(header,text='STUDIO DE MOBILIÁRIO / 0.5').pack(side='left',padx=18); ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right'); ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=8)
+        header=ttk.Frame(self,padding=(20,12)); header.pack(fill='x'); ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left'); ttk.Label(header,text='STUDIO DE MOBILIÁRIO / 0.5.1').pack(side='left',padx=18); ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right'); ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=8)
         main=ttk.Panedwindow(self,orient='horizontal'); main.pack(fill='both',expand=True,padx=18,pady=(0,8)); leftwrap=ttk.Frame(main,padding=5); right=ttk.Frame(main,padding=10); main.add(leftwrap,weight=0); main.add(right,weight=1); scroll=tk.Canvas(leftwrap,width=370,bg='#eef1f5',highlightthickness=0); bar=ttk.Scrollbar(leftwrap,orient='vertical',command=scroll.yview); scroll.configure(yscrollcommand=bar.set); bar.pack(side='right',fill='y'); scroll.pack(side='left',fill='both',expand=True); left=ttk.Frame(scroll,padding=5); win=scroll.create_window(0,0,window=left,anchor='nw'); left.bind('<Configure>',lambda e:scroll.configure(scrollregion=scroll.bbox('all'))); scroll.bind('<Configure>',lambda e:scroll.itemconfigure(win,width=e.width))
         ttk.Label(left,text='01  Referência').pack(anchor='w'); self.ref=tk.Canvas(left,width=320,height=112,bg='white',highlightthickness=0); self.ref.pack(fill='x',pady=5); self.ref.create_text(160,56,text='Nenhuma imagem selecionada',fill='#607085')
         r=ttk.Frame(left); r.pack(fill='x'); ttk.Button(r,text='Imagem / PDF',command=self.select).pack(side='left'); self.page=tk.StringVar(value='1'); ttk.Label(r,text='Pág.').pack(side='left',padx=(8,3)); ttk.Entry(r,textvariable=self.page,width=4).pack(side='left'); ttk.Button(r,text='Ver',command=self.refresh_reference).pack(side='left',padx=3)
@@ -26,7 +26,57 @@ class App(tk.Tk):
         ttk.Label(right,text='03  Modelo e exportação').pack(anchor='w'); self.canvas=tk.Canvas(right,bg='#ffffff',highlightthickness=0); self.canvas.pack(fill='both',expand=True,pady=6); self.canvas.bind('<Configure>',lambda e:self.render()); self.canvas.bind('<ButtonPress-1>',self.drag_start); self.canvas.bind('<B1-Motion>',self.drag); self.hide=tk.BooleanVar(); rr=ttk.Frame(right); rr.pack(fill='x'); ttk.Checkbutton(rr,text='Ocultar frentes',variable=self.hide,command=self.render).pack(side='left'); ttk.Button(rr,text='Isométrica',command=lambda:self.view(.65,.38)).pack(side='right'); ttk.Button(rr,text='Superior',command=lambda:self.view(0,math.pi/2)).pack(side='right'); ttk.Button(rr,text='Frontal',command=lambda:self.view(0,0)).pack(side='right')
         self.notes=tk.Text(right,height=4,wrap='word',font=('Segoe UI',10),relief='flat'); self.notes.pack(fill='x',pady=8); self.note('Importe um desenho cotado e clique em Gerar 3D com IA local. Medidas adicionais são opcionais. Confira o modelo antes de exportar.')
         rr=ttk.Frame(right); rr.pack(fill='x'); self.format=tk.StringVar(value='SKP moderno'); ttk.Combobox(rr,values=['SKP moderno','SKP legado','DXF faces','DXF 3D','DXF 2D','STL','PDF vistas','CSV peças','Pacote completo'],textvariable=self.format,state='readonly',width=19).pack(side='left'); ttk.Button(rr,text='Exportar',style='Accent.TButton',command=self.export).pack(side='left',padx=8); self.status=tk.StringVar(value='Pronto • IA local opcional'); ttk.Label(self,textvariable=self.status,padding=(20,6)).pack(fill='x')
+        st.configure('Analysis.Horizontal.TProgressbar',background='#2563a6',troughcolor='#dbe3ed',borderwidth=0,thickness=12)
+        st.configure('Activity.Horizontal.TProgressbar',background='#78a7d5',troughcolor='#dbe3ed',borderwidth=0,thickness=4)
+        self.progress_panel=ttk.Frame(self,padding=(20,5,20,10))
+        top=ttk.Frame(self.progress_panel); top.pack(fill='x')
+        self.progress_title=tk.StringVar(value='Preparando análise')
+        self.progress_time=tk.StringVar(value='00:00')
+        ttk.Label(top,textvariable=self.progress_title,font=('Segoe UI',11,'bold')).pack(side='left')
+        ttk.Label(top,textvariable=self.progress_time).pack(side='right')
+        self.progress_bar=ttk.Progressbar(self.progress_panel,mode='determinate',maximum=5,style='Analysis.Horizontal.TProgressbar')
+        self.progress_bar.pack(fill='x',pady=(5,3))
+        self.activity_bar=ttk.Progressbar(self.progress_panel,mode='indeterminate',style='Activity.Horizontal.TProgressbar')
+        self.activity_bar.pack(fill='x')
+        self.progress_detail=tk.StringVar(value='')
+        ttk.Label(self.progress_panel,textvariable=self.progress_detail,wraplength=680).pack(anchor='w',pady=(5,0))
+        self.progress_started=None; self.progress_timer=None
         for v in [*self.vars.values(),self.fundo]: v.trace_add('write',self.changed)
+    def progress_begin(self,setup):
+        self.progress_started=time.monotonic()
+        self.progress_panel.pack(fill='x')
+        self.progress_bar['value']=0
+        self.progress_title.set('Preparação da IA local')
+        self.progress_detail.set('Preparação inicial do motor e modelo.' if setup else 'Preparando o desenho para análise.')
+        self.activity_bar.start(35)
+        self.progress_tick()
+    def progress_tick(self):
+        self.progress_timer=None
+        if self.progress_started is None: return
+        seconds=int(time.monotonic()-self.progress_started)
+        self.progress_time.set(f'Tempo decorrido: {seconds//60:02d}:{seconds%60:02d}')
+        self.progress_timer=self.after(500,self.progress_tick)
+    def progress_stage(self,msg,revision):
+        if not self.busy or revision!=self.analysis_revision: return
+        phases={'1/5':('Leitura de cotas (OCR)',0),'2/5':('Interpretação das vistas',1),'3/5':('Construção das peças',2),'4/5':('Revisão geométrica',3),'5/5':('Validação final',4)}
+        prefix=msg.split(' ',1)[0]
+        if prefix in phases:
+            title,value=phases[prefix]; self.progress_title.set(prefix+' • '+title); self.progress_bar['value']=value
+        self.progress_detail.set(msg.split(' • ',1)[-1]+' — processando localmente.')
+        self.status.set('IA local em execução • barra superior indica etapas, não tempo restante')
+    def progress_finish(self,state):
+        self.activity_bar.stop()
+        if self.progress_timer is not None: self.after_cancel(self.progress_timer); self.progress_timer=None
+        self.progress_started=None
+        if state=='success':
+            self.progress_bar['value']=5; self.progress_title.set('5/5 • Análise concluída'); self.progress_detail.set('Confira o modelo antes de exportar.')
+        elif state=='questions':
+            self.progress_title.set('Análise precisa de informações'); self.progress_detail.set('Confira as dúvidas no quadro de observações.')
+        elif state=='stale':
+            self.progress_panel.pack_forget()
+        else:
+            self.progress_title.set('Análise interrompida'); self.progress_detail.set('Consulte o motivo apresentado nas observações.')
+
     def clear_model(self):
         self.parts=[]; self.spec=None; self.confirm.set(False); self.render()
     def changed(self,*args):
@@ -50,31 +100,32 @@ class App(tk.Tk):
         if self.im is None: return self.error('Selecione uma imagem ou PDF primeiro.')
         setup=needs_setup()
         if setup and not messagebox.askyesno('Preparação inicial','O Forma3D precisa baixar o motor e o modelo de IA uma única vez (vários GB). Reserve espaço livre e mantenha a internet ligada. Depois disso, a análise funciona offline e as referências ficam neste computador. Iniciar preparação?'): return
-        im=self.im.copy(); text=self.text; ins=self.instructions.get('1.0','end').strip(); self.clear_model(); revision=self.analysis_revision; self.busy=True; self.ai_btn.state(['disabled']); self.status.set('Preparando IA local (download inicial) e analisando…' if setup else 'Qwen3.5 9B analisando o desenho localmente…')
+        im=self.im.copy(); text=self.text; ins=self.instructions.get('1.0','end').strip(); self.clear_model(); revision=self.analysis_revision; self.busy=True; self.ai_btn.state(['disabled']); self.status.set('IA local em execução'); self.progress_begin(setup)
         def job():
-            try: data=analyze(im,text,ins,progress=lambda msg:self.after(0,lambda m=msg:self.status.set(m) if revision==self.analysis_revision else None)); self.after(0,lambda:self.ai_result(data,revision))
+            try: data=analyze(im,text,ins,progress=lambda msg:self.after(0,lambda m=msg:self.progress_stage(m,revision))); self.after(0,lambda:self.ai_result(data,revision))
             except Exception as e: msg=str(e); self.after(0,lambda:self.ai_error(msg,revision))
         threading.Thread(target=job,daemon=True).start()
     def ai_error(self,msg,revision):
         self.busy=False; self.ai_btn.state(['!disabled'])
-        if revision!=self.analysis_revision: return
-        self.clear_model(); self.note('A análise falhou. Nenhum modelo foi gerado.')
-        self.error('Falha na IA local. Confira a instalação do motor e do modelo.\n'+msg)
+        if revision!=self.analysis_revision: self.progress_finish('stale'); return
+        self.progress_finish('error')
+        self.clear_model(); self.note('A análise falhou. Nenhum modelo foi gerado.\n'+msg)
+        self.error('Não foi possível concluir a análise.\n'+msg)
     def ai_result(self,data,revision):
         self.busy=False; self.ai_btn.state(['!disabled'])
-        if revision!=self.analysis_revision: return
+        if revision!=self.analysis_revision: self.progress_finish('stale'); return
         try:
             spec,parts,questions,warnings=parse_geometry(data)
             if questions:
-                self.clear_model(); self.note('Informações necessárias:\n'+'\n'.join(questions)+'\n'+'\n'.join(warnings)); self.status.set('Responda nas instruções e gere novamente.'); return
-            self.spec=spec; self.parts=parts; self.confirm.set(False); self.render()
+                self.progress_finish('questions'); self.clear_model(); self.note('Informações necessárias:\n'+'\n'.join(questions)+'\n'+'\n'.join(warnings)); self.status.set('Responda nas instruções e gere novamente.'); return
+            self.spec=spec; self.parts=parts; self.confirm.set(False); self.render(); self.progress_finish('success')
             overlaps=[]
             for i,p in enumerate(parts):
                 for q in parts[i+1:]:
                     if all(min(p.xyz[k]+p.size[k],q.xyz[k]+q.size[k])-max(p.xyz[k],q.xyz[k])>0.01 for k in range(3)): overlaps.append(p.name+' / '+q.name)
             self.note('Modelo gerado automaticamente. Confira as cotas e a geometria.\n'+'\n'.join(warnings)+('\nPossíveis interferências (caixas envolventes): '+', '.join(overlaps[:10]) if overlaps else ''))
             self.status.set(f'{len(parts)} peças • {spec.largura:g} × {spec.altura:g} × {spec.profundidade:g} cm')
-        except Exception as e: self.clear_model(); self.error(e)
+        except Exception as e: self.progress_finish('error'); self.clear_model(); self.error(e)
     def read_spec(self):
         data={k:v.get() for k,v in self.vars.items()}
         for k in ('largura','altura','profundidade','espessura'): data[k]=float(data[k].replace(',','.'))
