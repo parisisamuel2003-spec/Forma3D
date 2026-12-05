@@ -1,0 +1,110 @@
+"""Deterministic, non-production preview for rectangular cabinets, in millimetres."""
+import math
+from engine import parse_geometry
+
+FIELDS = {
+    'largura_mm': 'Largura total (mm)',
+    'altura_mm': 'Altura total (mm)',
+    'profundidade_mm': 'Profundidade total, incluindo portas (mm)',
+    'chapa_mm': 'Espessura da caixa (mm)',
+    'porta_mm': 'Espessura das portas (mm)',
+    'folga_mm': 'Folga entre portas (mm)',
+    'portas': 'Quantidade de portas (0 se não houver)',
+}
+REQUIRED = ('largura_mm', 'altura_mm', 'profundidade_mm')
+LIMITS = {**{k: (1, 15000) for k in REQUIRED}, 'chapa_mm': (3, 100), 'porta_mm': (3, 100),
+          'folga_mm': (0, 25), 'portas': (0, 30)}
+RULES = {'chapa_mm': 18.0, 'porta_mm': 18.0, 'folga_mm': 2.0}
+# Preview rules are local product defaults, not manufacturing recommendations.
+ALIASES = {'largura_total':'largura_mm', 'largura_total_mm':'largura_mm',
+           'altura_total':'altura_mm', 'altura_total_mm':'altura_mm',
+           'profundidade_total':'profundidade_mm', 'profundidade_total_mm':'profundidade_mm',
+           'espessura_caixa':'chapa_mm', 'espessura_porta':'porta_mm', 'folga_entre_portas':'folga_mm'}
+
+def number(key, value):
+    if value is None: return None
+    low, high = LIMITS[key]
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not low <= value <= high:
+        raise ValueError(f'{FIELDS[key]}: informe um valor entre {low} e {high}.')
+    if key == 'portas' and value != int(value):
+        raise ValueError('Quantidade de portas precisa ser inteira.')
+    return int(value) if key == 'portas' else float(value)
+
+def input_fields(texts):
+    """Parse only the fields actually answered; do not confirm placeholders."""
+    result = {}
+    for key, raw in texts.items():
+        if key not in FIELDS: continue
+        raw = raw.strip().lower().removesuffix('mm').strip().replace(',', '.')
+        if not raw: continue
+        try: value = float(raw)
+        except ValueError: raise ValueError(f'{FIELDS[key]}: digite só o número.') from None
+        result[key] = number(key, value)
+    return result
+
+def preview(facts, known, overrides=None, *, manual=False, source_tiers=None, blocked=()):
+    info = facts.get('cabinet')
+    if manual: info = {'kind': 'rectangular'}
+    if not isinstance(info,dict) or info.get('kind') != 'rectangular' or info.get('complex') is True:
+        return None
+    values, sources, unresolved = {}, {}, set()
+    for key in FIELDS:
+        raw = []
+        if info.get(key) is not None: raw.append((info[key], 'lida'))
+        for k,v in known.items():
+            if ALIASES.get(k,k)==key:
+                raw.append((v, (source_tiers or {}).get(k, 'lida')))
+        try: valid = [(number(key, v), origin) for v,origin in raw]
+        except ValueError: valid=[]; unresolved.add(key)
+        if valid:
+            if max(v for v,_ in valid)-min(v for v,_ in valid) > (0 if key=='portas' else .5):
+                unresolved.add(key)
+            else:
+                values[key],sources[key] = valid[0]
+    unresolved.update(ALIASES.get(key,key) for key in blocked)
+    for key,value in (overrides or {}).items():
+        if key not in FIELDS: continue
+        values[key]=number(key,value);sources[key]='informada';unresolved.discard(key)
+    base={'unit':'mm','questions':[],'warnings':[],'overall_mm':[],'pieces':[]}
+    missing=[k for k in REQUIRED if k not in values or k in unresolved]
+    meta={'fields':dict(values),'sources':sources,'missing':missing,'preview_only':True,
+          'omitted':['Ferragens, puxadores e divisões internas não foram modelados.']}
+    base['cabinet_preview']=meta
+    if missing:
+        base['questions']=[FIELDS[k]+(' • cotas conflitantes' if k in unresolved else '') for k in missing]
+        return base
+    w,h,d=(values[k] for k in REQUIRED)
+    count=values.get('portas') if 'portas' not in unresolved else None
+    if count is None: meta['omitted'].append('Portas omitidas: quantidade não confirmada.')
+    needs=('chapa_mm','porta_mm','folga_mm') if count else ('chapa_mm',)
+    for key in needs:
+        if key not in values or key in unresolved:
+            values[key]=RULES[key];sources[key]='estimada'
+    t=values['chapa_mm']; pt=values['porta_mm'] if count else 0
+    g=values['folga_mm'] if count and count>1 else 0
+    body_d=d-pt
+    issues=[]
+    if w<=2*t or h<=2*t or body_d<=t:
+        issues.append('Dimensões incompatíveis com a espessura da caixa ou das portas.')
+    if count and w<=(count-1)*g:
+        issues.append('As folgas ocupam toda a largura do móvel.')
+    if issues:
+        base['questions']=issues;meta['missing']=list(REQUIRED)+list(needs)
+        return base
+    pieces=[]
+    def add(name, xyz, size): pieces.append({'name':name,'shape':'box','origin_mm':xyz,'size_mm':size})
+    add('Lateral esquerda',(0,pt,0),(t,body_d,h))
+    add('Lateral direita',(w-t,pt,0),(t,body_d,h))
+    add('Base',(t,pt,0),(w-2*t,body_d,t))
+    add('Tampo',(t,pt,h-t),(w-2*t,body_d,t))
+    # The envelope is exact; we do not invent joinery, back panels or shelves.
+    meta['omitted'].append('Fundo e prateleiras omitidos nesta prévia.')
+    if count:
+        leaf=(w-(count-1)*g)/count
+        for i in range(count): add(f'Porta {i+1}',(i*(leaf+g),0,0),(leaf,pt,h))
+    meta['fields']=dict(values)
+    base.update(overall_mm=[w,d,h],pieces=pieces)
+    base['warnings']=[f'{FIELDS[k]}: {v:g} ({sources[k]})' for k,v in values.items()]
+    base['warnings'].extend(meta['omitted'])
+    parse_geometry(base)
+    return base
