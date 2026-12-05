@@ -2,6 +2,7 @@
 from dataclasses import dataclass, asdict
 from pathlib import Path
 import math, json, csv, struct, xml.etree.ElementTree as ET
+from profile_geometry import Profile, read_profile
 
 TYPES=['painel','estante','gaveteiro','armario','mesa','bancada']
 @dataclass
@@ -48,12 +49,21 @@ class Part:
     size:tuple
     color:tuple
     shape:str='box'
+    profile:Profile|None=None
     @property
     def faces(self):
         if self.shape=='box': return FACES
+        if self.shape=='profile': return self.profile.faces
         return [tuple(range(47,-1,-1)),tuple(range(48,96))]+[(i,(i+1)%48,(i+1)%48+48,i+48) for i in range(48)]
     @property
+    def render_faces(self):
+        if self.shape!='profile': return self.faces
+        n=len(self.profile.points_mm)
+        faces=[tuple(range(n-1,-1,-1)),tuple(range(n,2*n))]+[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
+        return [tuple(reversed(f)) for f in faces] if self.profile.plane=='xz' else faces
+    @property
     def points(self):
+        if self.shape=='profile': return self.profile.vertices(self.xyz,self.size)
         x,y,z=self.xyz; w,d,h=self.size
         if self.shape=='cylinder': return [(x+w/2+w/2*math.cos(i*2*math.pi/48),y+d/2+d/2*math.sin(i*2*math.pi/48),z+dz) for dz in (0,h) for i in range(48)]
         return [(x,y,z),(x+w,y,z),(x+w,y+d,z),(x,y+d,z),(x,y,z+h),(x+w,y,z+h),(x+w,y+d,z+h),(x,y+d,z+h)]
@@ -73,10 +83,11 @@ def parse_geometry(data):
     for item in raw:
         if not isinstance(item,dict): raise ValueError('Peça inválida.')
         name=item.get('name'); shape=item.get('shape')
-        if not isinstance(name,str) or not name.strip() or len(name)>100 or name.casefold() in names or shape not in ('box','cylinder'): raise ValueError('Nome duplicado ou geometria não suportada.')
+        if not isinstance(name,str) or not name.strip() or len(name)>100 or name.casefold() in names or shape not in ('box','cylinder','profile'): raise ValueError('Nome duplicado ou geometria não suportada.')
         names.add(name.casefold()); o=vec(item.get('origin_mm')); sz=vec(item.get('size_mm'),True)
         if shape=='cylinder' and abs(sz[0]-sz[1])>0.01: raise ValueError('Cilindro exige diâmetros iguais.')
-        parts.append(Part(name,o,sz,(220,220,216),shape))
+        profile=read_profile(item.get('profile'),sz) if shape=='profile' else None
+        parts.append(Part(name,o,sz,(220,220,216),shape,profile))
     lo=[min(p.xyz[i] for p in parts) for i in range(3)]
     bounds=[max(p.xyz[i]+p.size[i] for p in parts)-lo[i] for i in range(3)]
     overall=vec(data.get('overall_mm'),True)
@@ -88,7 +99,7 @@ def parse_geometry(data):
     return spec,parts,[],data['warnings']
 
 def geometry_json(s,parts):
-    return {'unit':'mm','overall_mm':[s.largura*10,s.profundidade*10,s.altura*10],'questions':[],'warnings':[],'pieces':[{'name':p.name,'shape':p.shape,'origin_mm':p.xyz,'size_mm':p.size} for p in parts]}
+    return {'unit':'mm','overall_mm':[s.largura*10,s.profundidade*10,s.altura*10],'questions':[],'warnings':[],'pieces':[{'name':p.name,'shape':p.shape,'origin_mm':p.xyz,'size_mm':p.size,**({'profile':p.profile.to_data()} if p.profile else {})} for p in parts]}
 
 def build(s):
     s.validate(); W,H,D,T=[getattr(s,n)*10 for n in ('largura','altura','profundidade','espessura')]
@@ -171,8 +182,10 @@ def dxf(s,parts,path,flat=False,faces=False):
                 mesh=m.add_mesh(dxfattribs={'layer':layer}); mesh.vertices=p.points; mesh.faces=p.faces
         else:
             x,y,z=p.xyz; w,d,h=p.size; off=s.largura*10+200
-            for a,b,c,e in [(x,z,w,h),(off+y,z,d,h),(x,-s.profundidade*10-250+y,w,d)]:
-                m.add_lwpolyline([(a,b),(a+c,b),(a+c,b+e),(a,b+e)],close=True,dxfattribs={'layer':layer})
+            for plane,a,b,c,e in [('xz',x,z,w,h),('yz',off+y,z,d,h),('xy',x,-s.profundidade*10-250+y,w,d)]:
+                outline=([(a+u,b+v) for u,v in p.profile.points_mm] if p.profile and p.profile.plane==plane
+                         else [(a,b),(a+c,b),(a+c,b+e),(a,b+e)])
+                m.add_lwpolyline(outline,close=True,dxfattribs={'layer':layer})
     if flat:
         W,H,D=s.largura*10,s.altura*10,s.profundidade*10; off=W+200
         for base,p1,p2,angle in [((0,-70),(0,0),(W,0),0),((-70,0),(0,0),(0,H),90),((off,-70),(off,0),(off+D,0),0)]:
@@ -188,5 +201,7 @@ def stl(parts,path):
                     pts=[p.points[i] for i in ids]; a,b,c=pts; u=[b[i]-a[i] for i in range(3)]; v=[c[i]-a[i] for i in range(3)]; n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]]; l=math.sqrt(sum(k*k for k in n)); f.write(struct.pack('<12fH',*(k/l for k in n),*a,*b,*c,0))
 
 def cutlist(parts,path):
+    if any(p.shape=='profile' for p in parts):
+        raise ValueError('CSV retangular não representa perfis recortados. Use DXF 2D.')
     with open(path,'w',encoding='utf-8-sig',newline='') as f:
         w=csv.writer(f,delimiter=';'); w.writerow(['Peça','X (mm)','Y (mm)','Z (mm)']); w.writerows((p.name,*[round(v,2) for v in p.size]) for p in parts)
