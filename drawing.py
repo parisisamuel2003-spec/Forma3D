@@ -24,7 +24,7 @@ def shapes(parts, yaw=.65, pitch=.38, hide=False):
     out=[]
     for k in order:
         p=parts[k];pts=[proj(q) for q in p.points]
-        for i,f in enumerate(p.faces):
+        for i,f in enumerate(p.render_faces):
             poly=[pts[k] for k in f]; area=sum(poly[j][0]*poly[(j+1)%len(poly)][1]-poly[(j+1)%len(poly)][0]*poly[j][1] for j in range(len(poly)))
             if area<=1e-7: continue
             factor=[.8,.95,.78,.82,.9,1][i%6]
