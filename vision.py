@@ -6,6 +6,7 @@ from runtime import endpoint, MODEL, app_root
 from cabinet import FIELDS as CABINET_FIELDS, preview as cabinet_preview
 from visual_draft import provisional
 from multiview import fuse
+from technical_base import analysis_context
 FIELDS={'tipo':{'type':'string','enum':TYPES+['nao_suportado']}, **{k:{'type':['number','null']} for k in ('largura','altura','profundidade','espessura')}, **{k:{'type':['integer','null']} for k in ('prateleiras','colunas','gavetas','portas')}, 'fundo':{'type':['boolean','null']}, 'material':{'type':['string','null']}, 'observacoes':{'type':'string'}}
 SCHEMA={'type':'object','properties':FIELDS,'required':list(FIELDS),'additionalProperties':False}
 
@@ -212,6 +213,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
     ctx='Instruções e respostas do usuário (prioridade): '+instructions[:3500]+'\nEvidências a conferir: '+json.dumps({k:facts[k] for k in ('views','dimensions','components','uncertainties')},ensure_ascii=False)[:3200]+'\nCálculos de relações extraídas (validar a origem): '+json.dumps(derived,ensure_ascii=False)[:1800]+'\nConflitos: '+json.dumps(conflicts,ensure_ascii=False)[:800]
     ctx+='\nCotas gerais reconciliadas nas vistas (mm; estimativas para prévia, nunca medidas confirmadas): '+json.dumps({key:[value,origins[key]] for key,value in fusion.items()},ensure_ascii=False)
     ctx+='\nConflitos entre vistas: '+json.dumps(scale_notes,ensure_ascii=False)[:1200]
+    ctx+='\nBase técnica local (referência, não medida inferida): '+analysis_context(instructions+' '+' '.join(facts['components']+facts['dimensions']))[:2400]
     if session.get('questions'):
         ctx+='\nPerguntas anteriores: '+json.dumps(session['questions'],ensure_ascii=False)[:1200]
     def finish(result):
