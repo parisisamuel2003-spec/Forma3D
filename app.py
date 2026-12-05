@@ -14,10 +14,22 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__(); self.title('Forma3D | Studio de mobiliário'); self.geometry('1180x790'); self.minsize(920,680); self.configure(bg='#eef1f5'); self.path=None; self.im=None; self.parts=[]; self.spec=None; self.yaw=.65; self.pitch=.38; self.last=None; self.busy=False; self.reference_revision=0; self.analysis_revision=0
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')])
-        header=ttk.Frame(self,padding=(20,12)); header.pack(fill='x'); ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left'); ttk.Label(header,text='STUDIO DE MOBILIÁRIO / 0.5.4').pack(side='left',padx=18); ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right'); ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=8)
+        header=ttk.Frame(self,padding=(20,12)); header.pack(fill='x'); ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left'); ttk.Label(header,text='STUDIO DE MOBILIÁRIO / 0.5.5').pack(side='left',padx=18); ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right'); ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=8)
         main=ttk.Panedwindow(self,orient='horizontal'); main.pack(fill='both',expand=True,padx=18,pady=(0,8)); leftwrap=ttk.Frame(main,padding=5); right=ttk.Frame(main,padding=10); main.add(leftwrap,weight=0); main.add(right,weight=1); scroll=tk.Canvas(leftwrap,width=370,bg='#eef1f5',highlightthickness=0); bar=ttk.Scrollbar(leftwrap,orient='vertical',command=scroll.yview); scroll.configure(yscrollcommand=bar.set); bar.pack(side='right',fill='y'); scroll.pack(side='left',fill='both',expand=True); left=ttk.Frame(scroll,padding=5); win=scroll.create_window(0,0,window=left,anchor='nw'); left.bind('<Configure>',lambda e:scroll.configure(scrollregion=scroll.bbox('all'))); scroll.bind('<Configure>',lambda e:scroll.itemconfigure(win,width=e.width))
         ttk.Label(left,text='01  Referência').pack(anchor='w'); self.ref=tk.Canvas(left,width=320,height=112,bg='white',highlightthickness=0); self.ref.pack(fill='x',pady=5); self.ref.create_text(160,56,text='Nenhuma imagem selecionada',fill='#607085')
         r=ttk.Frame(left); r.pack(fill='x'); ttk.Button(r,text='Imagem / PDF',command=self.select).pack(side='left'); self.page=tk.StringVar(value='1'); ttk.Label(r,text='Pág.').pack(side='left',padx=(8,3)); ttk.Entry(r,textvariable=self.page,width=4).pack(side='left'); ttk.Button(r,text='Ver',command=self.refresh_reference).pack(side='left',padx=3)
+        views=ttk.Frame(left); views.pack(fill='x',pady=(3,2))
+        ttk.Button(views,text='+ Outras vistas',command=self.add_views).pack(side='left')
+        ttk.Button(views,text='Limpar extras',command=self.clear_views).pack(side='left',padx=3)
+        self.extra_views=[]; self.views_status=tk.StringVar(value='Frente, lateral e superior • mesmo móvel')
+        ttk.Label(left,textvariable=self.views_status,wraplength=335).pack(anchor='w')
+        ttk.Label(left,text='Cotas conhecidas em mm (opcional)').pack(anchor='w',pady=(5,2))
+        metrics=ttk.Frame(left); metrics.pack(fill='x'); self.user_dimensions={}
+        for key,label in [('largura_mm','Largura'),('altura_mm','Altura'),('profundidade_mm','Profundidade')]:
+            slot=ttk.Frame(metrics);slot.pack(side='left',fill='x',expand=True,padx=(0,3))
+            ttk.Label(slot,text=label).pack(anchor='w')
+            value=tk.StringVar(); self.user_dimensions[key]=value
+            ttk.Entry(slot,textvariable=value,width=10).pack(fill='x')
         ttk.Label(left,text='Instruções / medidas adicionais (opcional)').pack(anchor='w',pady=(7,2)); self.instructions=tk.Text(left,height=2,width=38,font=('Segoe UI',10),wrap='word',relief='flat'); self.instructions.pack(fill='x'); self.ai_btn=ttk.Button(left,text='Gerar 3D com IA local',style='Accent.TButton',command=self.run_ai); self.ai_btn.pack(fill='x',pady=6)
         ttk.Button(left,text='Prévia de armário pelas cotas (mm)',command=self.quick_cabinet).pack(fill='x',pady=(2,5))
         ttk.Label(left,text='02  Modelagem manual alternativa (cm)').pack(anchor='w',pady=(6,3)); form=ttk.Frame(left); form.pack(fill='x'); self.vars={}; defaults=asdict(Spec()); labels={'tipo':'Tipo','largura':'Largura','altura':'Altura','profundidade':'Profundidade','espessura':'Espessura','prateleiras':'Prateleiras / coluna','colunas':'Colunas','gavetas':'Gavetas (total)','portas':'Portas (total)','material':'Material'}
@@ -88,7 +100,29 @@ class App(tk.Tk):
     def note(self,t): self.notes.delete('1.0','end'); self.notes.insert('1.0',t)
     def select(self):
         f=filedialog.askopenfilename(filetypes=[('Referências','*.png *.jpg *.jpeg *.webp *.bmp *.pdf')])
-        if f: self.path=f; self.page.set('1'); self.refresh_reference()
+        if f:
+            self.extra_views=[]; self.views_status.set('Frente, lateral e superior • mesmo móvel')
+            for value in self.user_dimensions.values(): value.set('')
+            self.path=f; self.page.set('1'); self.refresh_reference()
+    def add_views(self):
+        if self.busy: return self.error('Aguarde a análise atual antes de adicionar outras vistas.')
+        if self.im is None: return self.error('Selecione a vista principal primeiro.')
+        files=filedialog.askopenfilenames(title='Outras vistas do mesmo móvel • até 3 arquivos',filetypes=[('Referências','*.png *.jpg *.jpeg *.webp *.bmp *.pdf')])
+        allowed=3-len(self.extra_views)
+        if len(files)>allowed: return self.error(f'Limite de três vistas adicionais. Ainda cabem {allowed}.')
+        additional=[]
+        try:
+            for file in files:
+                pic,txt,_=load_reference(file,0);additional.append((pic,txt))
+        except Exception as e: return self.error(e)
+        if not additional: return
+        self.extra_views.extend(additional)
+        self.changed(); self.views_status.set(f'{1+len(self.extra_views)} vistas do móvel • PDFs extras usam a primeira página')
+    def clear_views(self):
+        if not self.extra_views: return
+        if self.busy: return self.error('Aguarde a análise atual.')
+        self.extra_views.clear();self.changed()
+        self.views_status.set('Frente, lateral e superior • mesmo móvel')
     def refresh_reference(self):
         if not self.path:return
         self.reference_revision+=1; self.analysis_revision+=1; self.ai_session={}; self.clear_questions(); self.ai_btn.configure(text='Gerar 3D com IA local'); self.clear_model(); self.im=None
@@ -137,9 +171,15 @@ class App(tk.Tk):
         if self.busy:return
         try: new_values=input_fields({k:v.get() for k,v in self.cabinet_inputs.items()})
         except ValueError as e: return self.error(e)
-        reply=[f'{q}: {v.get().strip()}' for q,v in self.answers.items() if v.get().strip()]
+        axis_labels={CABINET_FIELDS[k]:k for k in ('largura_mm','altura_mm','profundidade_mm')}
+        axis_replies={axis_labels[q]:v.get() for q,v in self.answers.items() if q in axis_labels and v.get().strip()}
+        try: new_values.update(input_fields(axis_replies))
+        except ValueError as e: return self.error(e)
+        reply=[f'{q}: {v.get().strip()}' for q,v in self.answers.items() if q not in axis_labels and v.get().strip()]
         if (self.cabinet_inputs or self.answers or self.ai_session.get('questions')) and not (new_values or reply):
             return self.error('Preencha ao menos uma resposta antes de continuar. A análise anterior foi preservada.')
+        try: user_dimensions=input_fields({k:v.get() for k,v in self.user_dimensions.items()})
+        except ValueError as e: return self.error(e)
         manual=self.cabinet_mode
         if self.im is None and not manual:return self.error('Selecione uma imagem ou PDF primeiro.')
         if manual and not self.ai_session.get('facts') and not (self.preview_meta or {}).get('fields'):
@@ -157,9 +197,10 @@ class App(tk.Tk):
         if reply: session['resolved_text']=(session.get('resolved_text','')+'\n'+'\n'.join(reply))[-1800:]
         values={**session.get('cabinet_answers',{}),**new_values}; session['cabinet_answers']=values
         if not reply and session.get('resolved_text'): ins+='\nRespostas anteriores:\n'+session['resolved_text']
+        refs=[(pic.copy(),txt) for pic,txt in self.extra_views]
         revision=self.analysis_revision; self.busy=True; self.ai_btn.state(['disabled']); self.status.set('Processando localmente'); self.progress_begin(setup)
         def job():
-            try: data=analyze(im,text,ins,progress=lambda msg:self.after(0,lambda m=msg:self.progress_stage(m,revision)),session=session,cabinet_answers=values,manual_cabinet=manual,on_preview=lambda draft:self.after(0,lambda d=draft:self.show_visual_draft(d,revision))); self.after(0,lambda:self.ai_result(data,revision,session,manual))
+            try: data=analyze(im,text,ins,progress=lambda msg:self.after(0,lambda m=msg:self.progress_stage(m,revision)),session=session,cabinet_answers=values,manual_cabinet=manual,extra_views=refs,user_dimensions=user_dimensions,on_preview=lambda draft:self.after(0,lambda d=draft:self.show_visual_draft(d,revision))); self.after(0,lambda:self.ai_result(data,revision,session,manual))
             except Exception as e: msg=str(e); self.after(0,lambda:self.ai_error(msg,revision))
         threading.Thread(target=job,daemon=True).start()
     def ai_error(self,msg,revision):
@@ -193,6 +234,18 @@ class App(tk.Tk):
                 self.progress_finish('questions')
                 self.note('Informações necessárias:\n'+'\n'.join(questions+warnings))
                 self.status.set('Responda abaixo da prévia. O trabalho anterior foi preservado.')
+                return
+            if (draft:=data.get('visual_draft')) and draft.get('kind')=='estimated':
+                self.visual_draft=draft;self.preview_meta=None;self.spec=spec;self.parts=parts;self.confirm.set(False)
+                if meta is not None: self.show_cabinet(meta,manual)
+                else:
+                    questions=[label for key,label in CABINET_FIELDS.items()
+                               if key in ('largura_mm','altura_mm','profundidade_mm') and any(label in w and 'estimada' in w for w in warnings)]
+                    self.show_questions(questions or ['Confirme as cotas estimadas para gerar o modelo definitivo.'])
+                self.render();self.progress_finish('success')
+                self.progress_title.set('Prévia com medidas estimadas')
+                self.note('Confira as cotas estimadas antes da exportação.\n'+'\n'.join(warnings))
+                self.status.set('Prévia: confirme as medidas estimadas para continuar.')
                 return
             if meta is not None:
                 self.visual_draft=None; self.preview_meta=meta; self.spec=spec; self.parts=parts; self.confirm.set(False)
@@ -235,7 +288,7 @@ class App(tk.Tk):
         sh=shapes(self.parts,self.yaw,self.pitch,self.hide.get()); tr=fit(sh,25,25,max(1,w-50),max(1,h-60))
         for _,poly,col in sh:
             pts=[v for q in poly for v in (tr(*q)[0],h-tr(*q)[1])]; c.create_polygon(pts,fill='#%02x%02x%02x'%col,outline='#65707a',width=1)
-        draft_label={'envelope':'VOLUME EXTERNO • geometria ainda não modelada','partial':'PRÉVIA PARCIAL • faltam peças'}.get((self.visual_draft or {}).get('kind'))
+        draft_label={'envelope':'VOLUME EXTERNO • geometria ainda não modelada','partial':'PRÉVIA PARCIAL • faltam peças','estimated':'PRÉVIA • contém medidas estimadas'}.get((self.visual_draft or {}).get('kind'))
         if draft_label:
             c.create_text(12,12,anchor='nw',text=draft_label,fill='#995a18',font=('Segoe UI',10,'bold'))
             return
