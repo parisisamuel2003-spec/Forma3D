@@ -1,6 +1,7 @@
 """Deterministic, non-production preview for rectangular cabinets, in millimetres."""
 import math
 from engine import parse_geometry
+from technical_base import compute
 
 FIELDS = {
     'largura_mm': 'Largura total (mm)',
@@ -100,7 +101,7 @@ def preview(facts, known, overrides=None, *, manual=False, source_tiers=None, bl
     # The envelope is exact; we do not invent joinery, back panels or shelves.
     meta['omitted'].append('Fundo e prateleiras omitidos nesta prévia.')
     if count:
-        leaf=(w-(count-1)*g)/count
+        leaf=compute('porta_igual',[w,0,0,g,count])
         for i in range(count): add(f'Porta {i+1}',(i*(leaf+g),0,0),(leaf,pt,h))
     meta['fields']=dict(values)
     base.update(overall_mm=[w,d,h],pieces=pieces)
