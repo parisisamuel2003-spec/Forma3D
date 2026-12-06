@@ -110,7 +110,7 @@ def build_round_pedestal(values, *, source, derived=()):
         return {'name':name,'shape':'cylinder','origin_mm':[(w-d)/2,(w-d)/2,z],
                 'size_mm':[d,d,z_size]}
     pieces=[part('Base circular',b,0,s),part('Pedestal central',p,s,h-s-t),part('Tampo circular',w,h-t,t)]
-    warnings=[f'{source}. Altura do pedestal calculada: {h:g} − {s:g} − {t:g} = {h-s-t:g} mm.',
+    warnings=[f'{source}. Conferência da altura do pedestal: {h:g} − {s:g} − {t:g} = {h-s-t:g} mm.',
               'Curvas representadas por faces. Prévia de três peças; não valida estabilidade ou fixações.']
     if derived:
         warnings.insert(0, 'Cota calculada pela soma das alturas: ' + ', '.join(f'{MANUAL_FIELDS[k]} = {values[k]:g} mm' for k in derived) + '.')

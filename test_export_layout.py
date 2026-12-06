@@ -49,3 +49,30 @@ class ExportLayoutTest(unittest.TestCase):
             self.assertGreater(skp_path.stat().st_size, 0)
             parsed = SkpFile.open(skp_path).parse()
             self.assertEqual(len(parsed.root.instances), len(app.parts))
+
+    def test_round_preview_is_large_on_short_screen(self):
+        from round_table import manual_round_table
+        app = App()
+        self.addCleanup(app.destroy)
+        app.geometry("920x680+0+0")
+        app.update()
+        app.progress_begin(False)
+        app.update()
+        app.ai_result(manual_round_table(dict(top_d='1100',height='750',top_t='30',
+                                             post_d='120',base_d='700',base_t='25')),
+                      app.analysis_revision,{})
+        app.update()
+        self.assertFalse(app.progress_bar.winfo_ismapped())
+        self.assertFalse(app.activity_bar.winfo_ismapped())
+        self.assertTrue(app.progress_panel.winfo_ismapped())
+        self.assertTrue(app.export_button.winfo_ismapped())
+        self.assertGreaterEqual(app.canvas.winfo_height(),140)
+        polygons=[i for i in app.canvas.find_all() if app.canvas.type(i)=='polygon']
+        bbox=app.canvas.bbox(*polygons)
+        self.assertGreaterEqual(bbox[3]-bbox[1],80)
+        self.assertTrue(0<=bbox[1]<bbox[3]<=app.canvas.winfo_height())
+        app.progress_begin(False)
+        app.update()
+        self.assertTrue(app.progress_bar.winfo_ismapped())
+        self.assertTrue(app.activity_bar.winfo_ismapped())
+        app.progress_finish('success')

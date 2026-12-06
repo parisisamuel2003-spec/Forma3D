@@ -48,7 +48,7 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.6.8').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.9').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
@@ -88,11 +88,10 @@ class App(tk.Tk):
         self.fundo=tk.BooleanVar(value=True); ttk.Checkbutton(form,text='Com fundo',variable=self.fundo).grid(row=11,column=1,sticky='w'); self.confirm=tk.BooleanVar(value=False); ttk.Button(self.manual_panel,text='Gerar modelo manual',style='Accent.TButton',command=self.generate).pack(fill='x',pady=5)
         ttk.Label(right,text='02  Prévia do móvel',style='Section.TLabel').pack(anchor='w'); self.canvas=tk.Canvas(right,height=70,bg='#ffffff',highlightthickness=0); self.canvas.pack(fill='both',expand=True,pady=6); self.canvas.bind('<Configure>',lambda e:self.render()); self.canvas.bind('<ButtonPress-1>',self.drag_start); self.canvas.bind('<B1-Motion>',self.drag); self.hide=tk.BooleanVar(); rr=ttk.Frame(right); rr.pack(fill='x'); ttk.Checkbutton(rr,text='Ocultar frentes',variable=self.hide,command=self.render).pack(side='left'); ttk.Button(rr,text='Isométrica',command=lambda:self.view(.65,.38)).pack(side='right'); ttk.Button(rr,text='Superior',command=lambda:self.view(0,math.pi/2)).pack(side='right'); ttk.Button(rr,text='Frontal',command=lambda:self.view(0,0)).pack(side='right')
         self.details_actions=ttk.Frame(right)
-        self.details_actions.pack(side='bottom',fill='x')
-        self.details=ScrollFrame(right,height=164); self.details.pack(fill='x',pady=(4,0))
+        self.details=ScrollFrame(right,height=92); self.details.pack(fill='x',pady=(4,0))
         self.questions_panel=ttk.Frame(self.details.body,padding=(3,4)); self.questions_panel.pack(fill='x')
         self.answers={}; self.cabinet_inputs={}; self.cabinet_mode=False; self.preview_meta=None; self.visual_draft=None; self.reference_preview=None
-        self.notes=tk.Text(self.details.body,height=4,wrap='word',font=('Segoe UI',10),relief='flat'); self.notes.pack(fill='x',pady=(4,8)); self.details.bind_wheel(self.notes); self.note('Importe um desenho cotado e clique em Gerar 3D com IA local. Medidas adicionais são opcionais. Confira o modelo antes de exportar.')
+        self.notes=tk.Text(self.details.body,height=4,wrap='word',font=('Segoe UI',10),relief='flat'); self.notes.pack(fill='x',pady=(4,8)); self.details.bind_wheel(self.notes); self.note('Selecione uma imagem ou PDF cotado. Com Gerar ao importar ligado, a análise começa sozinha. Confira o modelo antes de exportar.')
         export_panel=self.export_panel
         ttk.Label(export_panel,text='03  Exportação',style='Section.TLabel').pack(anchor='w')
         ttk.Checkbutton(export_panel,text='Conferi as medidas e hipóteses',variable=self.confirm).pack(anchor='w')
@@ -110,7 +109,7 @@ class App(tk.Tk):
         self.activity_bar=ttk.Progressbar(self.progress_panel,mode='indeterminate',style='Activity.Horizontal.TProgressbar')
         self.activity_bar.pack(fill='x')
         self.progress_detail=tk.StringVar(value='')
-        ttk.Label(self.progress_panel,textvariable=self.progress_detail,wraplength=680).pack(anchor='w',pady=(5,0))
+        self.progress_detail_label=ttk.Label(self.progress_panel,textvariable=self.progress_detail,wraplength=680)
         self.progress_started=None; self.progress_timer=None; self.ai_session={}
         for v in [*self.vars.values(),self.fundo]: v.trace_add('write',self.changed)
     def open_round_table(self):
@@ -173,6 +172,9 @@ class App(tk.Tk):
     def progress_begin(self,setup):
         self.progress_started=time.monotonic()
         self.progress_panel.pack(fill='x',before=self.main_panel)
+        self.progress_bar.pack(fill='x',pady=(5,3))
+        self.activity_bar.pack(fill='x')
+        self.progress_detail_label.pack(anchor='w',pady=(5,0))
         self.progress_bar['value']=0
         self.progress_title.set('Análise local em andamento')
         self.progress_detail.set('Preparação inicial do motor e modelo.' if setup else 'Processando as informações já disponíveis.')
@@ -194,10 +196,13 @@ class App(tk.Tk):
         self.status.set('Processando no computador • a barra mostra as etapas, não o tempo restante')
     def progress_finish(self,state):
         self.activity_bar.stop()
+        for widget in (self.progress_bar,self.activity_bar,self.progress_detail_label): widget.pack_forget()
         if self.progress_timer is not None: self.after_cancel(self.progress_timer); self.progress_timer=None
         if self.progress_started is not None:
             elapsed=time.monotonic()-self.progress_started
-            if elapsed<10:
+            if elapsed<.1:
+                self.progress_time.set('Tempo decorrido: menos de 0,1 s')
+            elif elapsed<10:
                 self.progress_time.set(f'Tempo decorrido: {elapsed:.1f} s'.replace('.',','))
             else:
                 seconds=int(elapsed)
@@ -258,11 +263,18 @@ class App(tk.Tk):
     def clear_questions(self):
         for panel in (self.questions_panel,self.details_actions):
             for child in panel.winfo_children(): child.destroy()
+        self.details_actions.pack_forget()
+        self.details.canvas.configure(height=92)
         self.resume_btn=None; self.preview_btn=None
         self.answers={}; self.cabinet_inputs={}; self.cabinet_mode=False; self.round_missing_inputs={}
         self.details.canvas.yview_moveto(0)
+    def show_detail_actions(self, height):
+        self.details.canvas.configure(height=height)
+        self.details_actions.pack(side='bottom',fill='x',before=self.details)
+
     def show_round_refinement(self, form):
         self.clear_questions()
+        self.show_detail_actions(134)
         known=form['values']; requested=form['pending']
         ttk.Label(self.questions_panel,text='Mesa redonda identificada',style='Section.TLabel').pack(anchor='w')
         n=len(known)
@@ -310,6 +322,7 @@ class App(tk.Tk):
         self.status.set('Confira ou complete as cotas e gere a prévia sem rodar a IA.')
     def show_cabinet(self,meta,manual=False):
         self.clear_questions(); self.cabinet_mode=manual
+        self.show_detail_actions(132)
         ttk.Label(self.questions_panel,text='Cotas da prévia • mm   |   em branco = manter valor ou estimar quando possível').grid(row=0,column=0,columnspan=4,sticky='w',pady=(0,4))
         fields,sources,missing=meta.get('fields',{}),meta.get('sources',{}),meta.get('missing',[])
         for i,(key,label) in enumerate(CABINET_FIELDS.items()):
@@ -330,6 +343,7 @@ class App(tk.Tk):
     def show_questions(self,questions,*,preview_first=False,offer_cabinet=True):
         prior=self.ai_session.get('reply_fields',{})
         self.clear_questions()
+        self.show_detail_actions(130)
         ttk.Label(self.questions_panel,text='Rascunho para conferir' if preview_first else 'Faltam informações',style='Section.TLabel').pack(anchor='w')
         ttk.Label(self.questions_panel,text='A prévia usa as cotas disponíveis. Detalhe só se precisar.' if preview_first else 'Responda abaixo. Medidas sem unidade são em mm (ex.: 15 ou 1,5 cm).').pack(anchor='w',pady=(0,4))
         if preview_first:
@@ -516,7 +530,11 @@ class App(tk.Tk):
                 c.create_text(12,12,anchor='nw',text=label,fill='#33465c',font=('Segoe UI',10,'bold'))
             else: c.create_text(w/2,h/2,text='Importe uma imagem ou PDF',fill='#62758b',font=('Segoe UI',14))
             return
-        sh=shapes(self.parts,self.yaw,self.pitch,self.hide.get()); tr=fit(sh,25,25,max(1,w-50),max(1,h-60))
+        sh=shapes(self.parts,self.yaw,self.pitch,self.hide.get())
+        side=max(4,min(24,int(w*.035)))
+        bottom=max(3,min(11,h//12))
+        top=max(5,min(33,h//4))
+        tr=fit(sh,side,bottom,max(1,w-2*side),max(1,h-top-bottom))
         for _,poly,col in sh:
             pts=[v for q in poly for v in (tr(*q)[0],h-tr(*q)[1])]; c.create_polygon(pts,fill='#%02x%02x%02x'%col,outline='#65707a',width=1)
         draft_label={'envelope':'VOLUME EXTERNO • geometria ainda não modelada','partial':'RASCUNHO PARCIAL • geometria não conferida','measured_parts':'PRÉVIA DE PEÇAS • não usar para fabricação','diagram':'VOLUME EXTERNO • confira os eixos lidos no desenho','estimated':'PRÉVIA • contém medidas estimadas'}.get((self.visual_draft or {}).get('kind'))
