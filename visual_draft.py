@@ -1,4 +1,5 @@
 """Visual fallback only: validated partial geometry, measured envelope, or 2D reference."""
+import math
 from engine import parse_geometry
 
 AXES=('largura_mm','profundidade_mm','altura_mm')
@@ -19,7 +20,11 @@ def provisional(facts,known,blocked=(),candidate=None):
         values.extend(known[name] for name in names if name in known)
         valid=all(isinstance(v,(int,float)) and not isinstance(v,bool) and 0<v<=15000 for v in values)
         sizes.append(values[0] if values and valid and max(values)-min(values)<=.5 and not set(names).intersection(blocked) else None)
-    if isinstance(candidate,dict) and isinstance(candidate.get('pieces'),list):
+    declared=candidate.get('overall_mm') if isinstance(candidate,dict) else None
+    contradictory=isinstance(declared,(list,tuple)) and len(declared)==3 and any(
+        ref is not None and (not isinstance(val,(int,float)) or isinstance(val,bool) or not math.isfinite(val) or abs(ref-val)>.5)
+        for ref,val in zip(sizes,declared))
+    if isinstance(candidate,dict) and isinstance(candidate.get('pieces'),list) and not contradictory:
         # Check each piece on its own. An invalid or unplaced piece should not
         # turn the rest into a solid envelope. Unknown external axes remain unknown.
         accepted=[]; seen=set()
