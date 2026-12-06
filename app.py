@@ -10,6 +10,7 @@ from cabinet import FIELDS as CABINET_FIELDS, input_fields, collect_replies
 from runtime import needs_setup
 from drawing import shapes,fit,pdf
 from visual_draft import provisional
+from part_recovery import answer_updates
 
 
 class ScrollFrame(ttk.Frame):
@@ -46,7 +47,7 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.5.9').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.0').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
@@ -229,16 +230,17 @@ class App(tk.Tk):
             entry.grid(row=row,column=col+1,sticky='w',padx=(0,8),pady=2)
             if missing and key==missing[0]: entry.focus_set()
         self.resume_btn=ttk.Button(self.questions_panel,text='Gerar prévia' if missing or manual else 'Aplicar cotas na prévia',command=self.run_ai,style='Accent.TButton'); self.resume_btn.grid(row=5,column=0,columnspan=2,sticky='w',pady=(4,0))
-    def show_questions(self,questions,*,preview_first=False):
+    def show_questions(self,questions,*,preview_first=False,offer_cabinet=True):
         prior=self.ai_session.get('reply_fields',{})
         self.clear_questions()
         ttk.Label(self.questions_panel,text='Prévia pronta para conferência' if preview_first else 'Faltam informações',style='Section.TLabel').pack(anchor='w')
         ttk.Label(self.questions_panel,text='A prévia usa as cotas disponíveis. Detalhe só se precisar.' if preview_first else 'Responda abaixo. Medidas sem unidade são em mm (ex.: 15 ou 1,5 cm).').pack(anchor='w',pady=(0,4))
         if preview_first:
             actions=ttk.Frame(self.questions_panel); actions.pack(fill='x')
-            ttk.Button(actions,text='Refinar modelo',command=lambda:self.show_questions(questions)).pack(side='left')
-            self.preview_btn=ttk.Button(actions,text='Montar armário simples em 3D',command=self.quick_cabinet,style='Accent.TButton')
-            self.preview_btn.pack(side='left',padx=(7,0))
+            ttk.Button(actions,text='Refinar modelo',command=lambda:self.show_questions(questions,offer_cabinet=offer_cabinet)).pack(side='left')
+            if offer_cabinet:
+                self.preview_btn=ttk.Button(actions,text='Montar armário simples em 3D',command=self.quick_cabinet,style='Accent.TButton')
+                self.preview_btn.pack(side='left',padx=(7,0))
             return
         unique=list(dict.fromkeys(questions))
         area=ScrollFrame(self.questions_panel,height=min(136,max(38,len(unique)*36)))
@@ -258,8 +260,9 @@ class App(tk.Tk):
         actions=ttk.Frame(self.questions_panel); actions.pack(fill='x',pady=(4,0))
         self.resume_btn=ttk.Button(actions,text='Continuar com as respostas',command=self.run_ai,style='Accent.TButton')
         self.resume_btn.pack(side='left')
-        self.preview_btn=ttk.Button(actions,text='Prévia de armário sem IA',command=self.quick_cabinet)
-        self.preview_btn.pack(side='left',padx=(7,0))
+        if offer_cabinet:
+            self.preview_btn=ttk.Button(actions,text='Prévia de armário sem IA',command=self.quick_cabinet)
+            self.preview_btn.pack(side='left',padx=(7,0))
         if first_entry is not None: first_entry.focus_set()
     def run_ai(self):
         if self.busy:return
@@ -269,6 +272,7 @@ class App(tk.Tk):
         try:
             user_dimensions=input_fields({k:v.get() for k,v in self.user_dimensions.items()})
             parsed,reply=collect_replies(raw)
+            part_values=answer_updates(raw)
             new_values.update(parsed)
         except ValueError as e: return self.error(e)
         manual=self.cabinet_mode
@@ -279,11 +283,12 @@ class App(tk.Tk):
                 return self.error('Para a prévia de armário, informe largura, altura e profundidade total.')
         elif (self.cabinet_inputs or self.answers or self.ai_session.get('questions')) and not (new_values or reply or user_dimensions):
             return self.error('Preencha ao menos uma resposta ou cota antes de continuar. A análise anterior foi preservada.')
-        setup=not(manual or self.cabinet_inputs) and needs_setup()
+        setup=not(manual or self.cabinet_inputs or self.ai_session.get('part_sources')) and needs_setup()
         if setup and not messagebox.askyesno('Preparação inicial','O Forma3D precisa baixar o motor e o modelo de IA uma única vez (vários GB). Reserve espaço livre e mantenha a internet ligada. Depois disso, a análise funciona offline e as referências ficam neste computador. Iniciar preparação?'): return
         im=self.im.copy() if self.im is not None else None
         text=getattr(self,'text',''); ins=self.instructions.get('1.0','end').strip()
         session=dict(self.ai_session)
+        session['part_answers']={**session.get('part_answers',{}),**part_values}
         if manual and self.preview_meta and not session.get('facts'):
             session['cabinet_base']={k:v for k,v in self.preview_meta.get('fields',{}).items() if self.preview_meta.get('sources',{}).get(k)!='estimada'}
             session['cabinet_base_sources']=self.preview_meta.get('sources',{})
@@ -315,6 +320,8 @@ class App(tk.Tk):
     def show_visual_draft(self,draft,revision):
         if revision!=self.analysis_revision or not isinstance(draft,dict): return
         if not self.parts or self.visual_draft is not None or self.preview_meta is not None:
+            if (self.visual_draft or {}).get('kind') in ('partial','measured_parts') and draft.get('kind') in ('reference','envelope','diagram'):
+                return
             self.visual_draft=draft
             self.preview_meta=None; self.confirm.set(False)
             if draft.get('model'):
@@ -333,20 +340,30 @@ class App(tk.Tk):
             if questions:
                 if data.get('visual_draft'): self.show_visual_draft(data['visual_draft'],revision)
                 if meta is not None: self.show_cabinet(meta,manual)
+                elif session.get('part_sources'): self.show_questions(questions,offer_cabinet=False)
                 else: self.show_questions(questions,preview_first=bool(self.parts) and not bool(session.get('reply_fields')))
                 self.ai_btn.configure(text='Continuar com as respostas')
                 self.progress_finish('questions')
                 if self.parts and meta is None and not session.get('reply_fields'):
                     self.note('O 3D já está visível. Se quiser completar detalhes para exportar, use Refinar modelo.')
                 else: self.note('Informações necessárias:\n'+'\n'.join(questions+warnings))
-                if previous_questions and set(questions)<=set(previous_questions) and meta is None:
+                if session.get('part_sources'):
+                    self.status.set('Informe só a cota indicada. As peças já medidas continuam visíveis.')
+                elif previous_questions and set(questions)<=set(previous_questions) and meta is None:
                     self.status.set('A IA não avançou com essas respostas. Confira as cotas ou use a prévia de armário sem IA.')
                 elif self.parts and meta is None and not session.get('reply_fields'):
                     self.status.set('Prévia 3D disponível. As perguntas não bloqueiam a visualização.')
                     self.progress_detail.set('Veja o volume 3D. Use Refinar modelo apenas se precisar dos detalhes.')
                 else: self.status.set('Responda abaixo da prévia. O trabalho anterior foi preservado.')
                 return
-            if (draft:=data.get('visual_draft')) and draft.get('kind')=='estimated':
+            if (draft:=data.get('visual_draft')) and draft.get('kind')=='measured_parts':
+                self.clear_questions(); self.show_visual_draft(draft,revision)
+                self.ai_btn.configure(text='Gerar prévia novamente')
+                self.note('Prévia de peças medidas. Não é um projeto de fabricação.\n'+'\n'.join(warnings))
+                self.status.set('Peças medidas prontas. Os detalhes não cotados foram omitidos.')
+                self.progress_finish('success')
+                return
+            if draft and draft.get('kind')=='estimated':
                 self.visual_draft=draft;self.preview_meta=None;self.spec=spec;self.parts=parts;self.confirm.set(False)
                 if meta is not None: self.show_cabinet(meta,manual)
                 else:
@@ -399,7 +416,7 @@ class App(tk.Tk):
         sh=shapes(self.parts,self.yaw,self.pitch,self.hide.get()); tr=fit(sh,25,25,max(1,w-50),max(1,h-60))
         for _,poly,col in sh:
             pts=[v for q in poly for v in (tr(*q)[0],h-tr(*q)[1])]; c.create_polygon(pts,fill='#%02x%02x%02x'%col,outline='#65707a',width=1)
-        draft_label={'envelope':'VOLUME EXTERNO • geometria ainda não modelada','partial':'PRÉVIA PARCIAL • faltam peças','diagram':'VOLUME EXTERNO • confira os eixos lidos no desenho','estimated':'PRÉVIA • contém medidas estimadas'}.get((self.visual_draft or {}).get('kind'))
+        draft_label={'envelope':'VOLUME EXTERNO • geometria ainda não modelada','partial':'PRÉVIA PARCIAL • faltam peças','measured_parts':'PRÉVIA DE PEÇAS • não usar para fabricação','diagram':'VOLUME EXTERNO • confira os eixos lidos no desenho','estimated':'PRÉVIA • contém medidas estimadas'}.get((self.visual_draft or {}).get('kind'))
         if draft_label:
             c.create_text(12,12,anchor='nw',text=draft_label,fill='#995a18',font=('Segoe UI',10,'bold'))
             return
@@ -434,8 +451,9 @@ class App(tk.Tk):
         except Exception as e:self.error(e)
     def export(self):
         if self.busy: return self.error('A análise ainda está em andamento.')
-        if self.visual_draft: return self.error('A prévia parcial não pode ser exportada como modelo técnico.')
-        if self.preview_meta:
+        measured=bool(self.visual_draft and self.visual_draft.get('kind')=='measured_parts')
+        if self.visual_draft and not measured: return self.error('A prévia parcial não pode ser exportada como modelo técnico.')
+        if self.preview_meta or measured:
             if self.format.get() not in ('SKP moderno','SKP legado','PDF vistas'):
                 return self.error('Prévia: exporte apenas SKP ou PDF para revisão. Não é uma lista de fabricação.')
             if not messagebox.askyesno('Exportar prévia','O arquivo é apenas para conferência visual, não para fabricação. Exportar a prévia?'): return
@@ -443,7 +461,7 @@ class App(tk.Tk):
         if not self.parts or self.spec is None: return self.error('Gere um modelo antes de exportar.')
         folder=filedialog.askdirectory(title='Pasta de saída')
         if not folder:return
-        s,p=self.spec,self.parts; root=Path(folder); name=('Forma3D_PREVIA' if self.preview_meta else 'Forma3D_'+s.tipo); fmt=self.format.get(); errors=[]; done=[]
+        s,p=self.spec,self.parts; root=Path(folder); name=('Forma3D_PREVIA' if self.preview_meta or measured else 'Forma3D_'+s.tipo); fmt=self.format.get(); errors=[]; done=[]
         tasks={'SKP moderno':lambda:skp(s,p,root/(name+'.skp')),'SKP legado':lambda:skp(s,p,root/(name+'_legado.skp'),False),'DXF faces':lambda:dxf(s,p,root/(name+'_faces.dxf'),faces=True),'DXF 3D':lambda:dxf(s,p,root/(name+'_3D.dxf')),'DXF 2D':lambda:dxf(s,p,root/(name+'_2D.dxf'),True),'STL':lambda:stl(p,root/(name+'.stl')),'PDF vistas':lambda:pdf(s,p,root/(name+'.pdf'),name),'CSV peças':lambda:cutlist(p,root/(name+'_pecas.csv'))}
         if s.tipo=='personalizado' and any(x.shape=='cylinder' for x in p):
             if fmt=='DXF 2D': return self.error('DXF 2D de cilindros ainda não suportado. Use DXF faces ou PDF vistas.')
