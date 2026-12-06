@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,7 +10,7 @@ from openskp import SkpFile
 
 from engine import dxf, parse_geometry, skp
 from round_table import round_pedestal
-from vision import analyze, load_reference, interference_pairs
+from vision import analyze, load_reference, interference_pairs, offline_ocr
 
 COTAS = """Mesa redonda com pedestal central
 Diâmetro do tampo: 1,10 m
@@ -71,3 +72,22 @@ class CircularPedestal(unittest.TestCase):
             result=analyze(im,'','')
         ocr.assert_called_once()
         self.assertEqual(len(result['pieces']),3)
+
+    @unittest.skipUnless(os.environ.get('FORMA3D_ORTHO_OCR'),'Requer OCR real')
+    def test_scan_cotado_e_rotacao_leve_com_ocr_real(self):
+        folder=os.environ['FORMA3D_ORTHO_OCR']
+        with fitz.open() as doc:
+            page=doc.new_page()
+            page.draw_circle((225,135),65,color=(0,0,0))
+            for i,line in enumerate(COTAS.splitlines()):
+                page.insert_text((65,253+28*i),line,fontsize=18)
+            pix=page.get_pixmap(matrix=fitz.Matrix(2,2),alpha=False)
+            image=Image.frombytes('RGB',[pix.width,pix.height],pix.samples)
+        for scan in (image,image.rotate(1,fillcolor='white')):
+            with self.subTest(size=scan.size):
+                text=offline_ocr(scan,folder)
+                self.assertIsNotNone(round_pedestal([text]),repr(text))
+                with patch.dict(os.environ,{'FORMA3D_TESSDATA':folder}), \
+                     patch('vision._chat',side_effect=AssertionError('O OCR deve bastar')):
+                    result=analyze(scan,'','')
+                self.assertEqual(result['overall_mm'],[1100,1100,750])

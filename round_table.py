@@ -5,12 +5,13 @@ from labelled_dimensions import normalized, VALUE
 
 TITLE = re.compile(r'^mesa (?:redonda|circular) (?:com |de )?pedestal central\.?$')
 COMPLEX = re.compile(r'\b(?:pes|sapatas|extensivel|dobravel|oval|conic[ao]s?|chanfrad[ao]s?)\b')
+# OCR may render the accented â as d. Only the explicit label tolerates that error.
 LABELS = {
-    'top_d': r'diametro (?:do )?tampo',
+    'top_d': r'di[ad]metro (?:do )?tampo',
     'height': r'altura total',
     'top_t': r'espessura (?:do )?tampo',
-    'post_d': r'diametro (?:do )?pedestal',
-    'base_d': r'diametro (?:da )?base',
+    'post_d': r'di[ad]metro (?:do )?pedestal',
+    'base_d': r'di[ad]metro (?:da )?base',
     'base_t': r'espessura (?:da )?base',
 }
 PATTERNS = {k: re.compile(rf'^{label}\s*[:=–-]\s*({VALUE})\.?$') for k,label in LABELS.items()}

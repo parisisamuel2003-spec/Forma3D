@@ -46,8 +46,8 @@ jobs:
           }
           $env:FORMA3D_ORTHO_OCR = $data
           $env:FORMA3D_ORTHO_FONT = Join-Path $env:WINDIR 'Fonts\arial.ttf'
-          python -m unittest -v test_orthographic_cabinet
-      - run: python -m py_compile app.py runtime.py vision.py cabinet.py visual_draft.py multiview.py technical_base.py technical_ui.py profile_geometry.py labelled_dimensions.py dimension_diagram.py part_recovery.py cabinet_photo.py orthographic_cabinet.py
+          python -m unittest -v test_orthographic_cabinet test_round_table
+      - run: python -m py_compile app.py runtime.py vision.py cabinet.py visual_draft.py multiview.py technical_base.py technical_ui.py profile_geometry.py labelled_dimensions.py dimension_diagram.py part_recovery.py cabinet_photo.py orthographic_cabinet.py round_table.py
       - run: python -c "from engine import Spec,build,skp; s=Spec(); skp(s,build(s),'smoke.skp')"
       - name: Abrir biblioteca técnica e painel manual no Windows
         run: python -c "from app import App; a=App(); a.update_idletasks(); assert not a.manual_panel.winfo_manager(); a.toggle_manual(); assert a.manual_panel.winfo_manager() == 'pack'; a.toggle_manual(); a.open_technical_library(); a.update(); assert a._technical_window.winfo_exists(); a.destroy()"
