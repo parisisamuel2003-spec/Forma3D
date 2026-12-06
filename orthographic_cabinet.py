@@ -60,7 +60,7 @@ def _cotas(ocr,w,h):
     return out
 
 
-def read_orthographic_cabinet(image,ocr):
+def read_orthographic_cabinet(image,ocr,*,read_crop=None):
     plain=normalized('\n'.join(line for line in ocr.splitlines() if not POSITION.fullmatch(line.strip())))
     plain=' '.join(plain.split())
     if not (TWO_PORTAS.search(plain) and re.search(r'\bvista frontal\b',plain)
@@ -101,7 +101,19 @@ def read_orthographic_cabinet(image,ocr):
         except (KeyError,ValueError):
             return None
     width=value('largura_mm',lambda x,y: fx+fw*.18<x<fr-fw*.12 and fb<y<fb+h*.16)
-    height=value('altura_mm',lambda x,y: max(0,fx-w*.19)<x<fx and fy+fh*.12<y<fb-fh*.12)
+    def height_region(x,y):
+        return max(0,fx-w*.19)<x<fx and fy+fh*.12<y<fb-fh*.12
+    height=value('altura_mm',height_region)
+    if height is None and read_crop and not any(height_region(x,y) for x,y,_ in all_dims):
+        # Full-sheet OCR sometimes treats a left-hand height label as part
+        # of the outline. Re-read the band without the object or cota rail.
+        band=work.crop((max(0,round(fx-w*.19)),round(fy+fh*.12),
+                        round(fx-w*.018),round(fb-fh*.12)))
+        local='\n'.join(line for line in read_crop(band).splitlines() if not POSITION.fullmatch(line.strip()))
+        tokens={m[1]+m[2] for m in WITH_UNIT.finditer(local)}
+        if len(tokens)==1:
+            try: height=input_fields({'altura_mm':tokens.pop()})['altura_mm']
+            except (KeyError,ValueError): pass
     depth=value('profundidade_mm',lambda x,y: sx<x<sr and sb<y<sb+h*.16)
     if not all((width,height,depth)):
         return None
@@ -116,3 +128,4 @@ def read_orthographic_cabinet(image,ocr):
         try: out.update(input_fields({'chapa_mm':matches.pop()}))
         except (KeyError,ValueError): return None
     return out
+

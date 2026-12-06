@@ -274,7 +274,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         if (len(inputs)==1 and captured[0][2] and not text.strip() and not user_values
                 and not label_conflicts and not instructions.strip() and not manual_cabinet):
             try:
-                ortho=read_orthographic_cabinet(im,captured[0][2])
+                ortho=read_orthographic_cabinet(im,captured[0][2],read_crop=offline_ocr)
             except (RuntimeError,ValueError,OSError,ArithmeticError):
                 ortho=None
             if ortho and all(ortho[k]==val for k,val in labelled.items()):
@@ -445,3 +445,4 @@ Tampo em L ou U é uma peça profile em xy, sem preencher o recorte; painel incl
         if overlaps: data['warnings'].append('Possíveis interferências (caixas envolventes): '+', '.join(overlaps[:15]))
     if warning: data['warnings'].append(warning)
     return finish(data)
+

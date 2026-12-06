@@ -72,8 +72,9 @@ class OrthographicShortcut(unittest.TestCase):
              patch('vision._chat',side_effect=AssertionError('OCR não escolheu o caminho rápido')):
             from vision import offline_ocr
             read=offline_ocr(im)
-            self.assertIsNotNone(read_orthographic_cabinet(im,read), repr(read))
+            self.assertIsNotNone(read_orthographic_cabinet(im,read,read_crop=offline_ocr), repr(read))
             data=analyze(im,'','')
         self.assertEqual(data['overall_mm'],[1100,360,600])
         self.assertEqual(len(data['pieces']),6)
         self.assertEqual(data['questions'],[])
+
