@@ -9,6 +9,7 @@ from vision import load_reference, analyze
 from cabinet import FIELDS as CABINET_FIELDS, input_fields, collect_replies
 from runtime import needs_setup
 from drawing import shapes,fit,pdf
+from visual_draft import provisional
 
 
 class ScrollFrame(ttk.Frame):
@@ -228,11 +229,17 @@ class App(tk.Tk):
             entry.grid(row=row,column=col+1,sticky='w',padx=(0,8),pady=2)
             if missing and key==missing[0]: entry.focus_set()
         self.resume_btn=ttk.Button(self.questions_panel,text='Gerar prévia' if missing or manual else 'Aplicar cotas na prévia',command=self.run_ai,style='Accent.TButton'); self.resume_btn.grid(row=5,column=0,columnspan=2,sticky='w',pady=(4,0))
-    def show_questions(self,questions):
+    def show_questions(self,questions,*,preview_first=False):
         prior=self.ai_session.get('reply_fields',{})
         self.clear_questions()
-        ttk.Label(self.questions_panel,text='Faltam informações',style='Section.TLabel').pack(anchor='w')
-        ttk.Label(self.questions_panel,text='Responda abaixo. Medidas sem unidade são em mm (ex.: 15 ou 1,5 cm).').pack(anchor='w',pady=(0,4))
+        ttk.Label(self.questions_panel,text='Prévia pronta para conferência' if preview_first else 'Faltam informações',style='Section.TLabel').pack(anchor='w')
+        ttk.Label(self.questions_panel,text='A prévia usa as cotas disponíveis. Detalhe só se precisar.' if preview_first else 'Responda abaixo. Medidas sem unidade são em mm (ex.: 15 ou 1,5 cm).').pack(anchor='w',pady=(0,4))
+        if preview_first:
+            actions=ttk.Frame(self.questions_panel); actions.pack(fill='x')
+            ttk.Button(actions,text='Refinar modelo',command=lambda:self.show_questions(questions)).pack(side='left')
+            self.preview_btn=ttk.Button(actions,text='Montar armário simples em 3D',command=self.quick_cabinet,style='Accent.TButton')
+            self.preview_btn.pack(side='left',padx=(7,0))
+            return
         unique=list(dict.fromkeys(questions))
         area=ScrollFrame(self.questions_panel,height=min(136,max(38,len(unique)*36)))
         area.pack(fill='x')
@@ -288,6 +295,10 @@ class App(tk.Tk):
         values={**session.get('cabinet_answers',{}),**new_values}; session['cabinet_answers']=values
         refs=[(pic.copy(),txt) for pic,txt in self.extra_views]
         revision=self.analysis_revision; self.busy=True; self.set_analysis_buttons(True); self.status.set('Processando localmente'); self.progress_begin(setup)
+        # Typed outer dimensions can make an immediate envelope, even while the model is running.
+        if not self.parts and not manual and self.im is not None:
+            draft=provisional({'visual_volume':{**user_dimensions,**values}},{})
+            if draft.get('model'): self.show_visual_draft(draft,revision)
         def job():
             try: data=analyze(im,text,ins,progress=lambda msg:self.after(0,lambda m=msg:self.progress_stage(m,revision)),session=session,cabinet_answers=values,manual_cabinet=manual,extra_views=refs,user_dimensions=user_dimensions,on_preview=lambda draft:self.after(0,lambda d=draft:self.show_visual_draft(d,revision))); self.after(0,lambda:self.ai_result(data,revision,session,manual))
             except Exception as e: msg=str(e); self.after(0,lambda:self.ai_error(msg,revision))
@@ -322,12 +333,17 @@ class App(tk.Tk):
             if questions:
                 if data.get('visual_draft'): self.show_visual_draft(data['visual_draft'],revision)
                 if meta is not None: self.show_cabinet(meta,manual)
-                else: self.show_questions(questions)
+                else: self.show_questions(questions,preview_first=bool(self.parts) and not bool(session.get('reply_fields')))
                 self.ai_btn.configure(text='Continuar com as respostas')
                 self.progress_finish('questions')
-                self.note('Informações necessárias:\n'+'\n'.join(questions+warnings))
+                if self.parts and meta is None and not session.get('reply_fields'):
+                    self.note('O 3D já está visível. Se quiser completar detalhes para exportar, use Refinar modelo.')
+                else: self.note('Informações necessárias:\n'+'\n'.join(questions+warnings))
                 if previous_questions and set(questions)<=set(previous_questions) and meta is None:
                     self.status.set('A IA não avançou com essas respostas. Confira as cotas ou use a prévia de armário sem IA.')
+                elif self.parts and meta is None and not session.get('reply_fields'):
+                    self.status.set('Prévia 3D disponível. As perguntas não bloqueiam a visualização.')
+                    self.progress_detail.set('Veja o volume 3D. Use Refinar modelo apenas se precisar dos detalhes.')
                 else: self.status.set('Responda abaixo da prévia. O trabalho anterior foi preservado.')
                 return
             if (draft:=data.get('visual_draft')) and draft.get('kind')=='estimated':
