@@ -30,6 +30,13 @@ class ExportLayoutTest(unittest.TestCase):
                              app.winfo_rooty() + app.winfo_height())
         self.assertGreater(app.canvas.winfo_height(), 60)
         self.assertGreater(app.details.body.winfo_height(), app.details.canvas.winfo_height())
+        self.assertTrue(app.resume_btn.winfo_ismapped())
+        self.assertEqual(app.resume_btn.master,app.details_actions)
+        pos=app.resume_btn.winfo_rooty()
+        app.details.canvas.yview_moveto(1)
+        app.update()
+        self.assertEqual(app.resume_btn.winfo_rooty(),pos)
+        self.assertLessEqual(pos+app.resume_btn.winfo_height(),app.winfo_rooty()+app.winfo_height())
 
         with tempfile.TemporaryDirectory() as temp, \
              patch("app.filedialog.askdirectory", return_value=temp), \

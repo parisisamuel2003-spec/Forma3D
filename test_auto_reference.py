@@ -58,6 +58,22 @@ class AutomaticReference(unittest.TestCase):
         self.assertEqual(r['overall_mm'],[1100,360,600])
         self.assertEqual(len(r['pieces']),7)
 
+    def test_open_cabinet_runs_offline_when_labelled(self):
+        text='\n'.join(['Armário aberto',*CAPTION[1:],'Sem fundo'])
+        self.assertEqual(extract([text]),(EXPECTED,set(),0))
+        self.assertIsNone(extract([text,'Armário retangular - 2 portas'])[2])
+        self.assertIsNone(extract([text,'Tem gavetas'])[2])
+        with patch('vision._chat',side_effect=AssertionError('Sem IA')), \
+             patch('vision.offline_ocr',side_effect=AssertionError('PDF com texto')):
+            session={}
+            r=analyze(Image.new('RGB',(80,80),'white'),text,'',session=session)
+            modified=analyze(Image.new('RGB',(80,80),'white'),text,'',session=session,cabinet_answers={'fundo_mm':6})
+        self.assertEqual(len(r['pieces']),4)
+        self.assertEqual(r['overall_mm'],[1100,360,600])
+        self.assertEqual(r['cabinet_preview']['back_status'],'absent')
+        self.assertEqual(len(modified['pieces']),5)
+        self.assertIn('Fundo',[p['name'] for p in modified['pieces']])
+
     def test_catalogue_axis_order_excludes_packaging(self):
         text=('Armário 2 Portas II Y37\nTampo em Tamburato 37 mm\nEstrutura em MDP 15 mm\n'
               'Medidas do produto: 770 x 444 x 1606mm (C x P x A);\n'

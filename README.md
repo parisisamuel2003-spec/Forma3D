@@ -4,3 +4,18 @@ Instalador completo: extraia todos os arquivos juntos; execute Forma3D_Offline.e
 Windows x64, 16 GB RAM como alvo experimental; consumo e desempenho ainda não medidos. CPU, contexto 8192, um modelo de cada vez.
 Limites: caixas alinhadas e cilindros verticais; sem biblioteca de ferragens, recortes, furos, inclinações e perfis vazados. OCR e revisão não garantem precisão. SKP/DXF editáveis, não projeto executivo certificado. Comparação com desenhos de Rondonópolis pendente.
 Desenvolvimento: Python 3.12, pip install -r requirements.txt openskp==1.8.0; python -m unittest -v test_engine. Modelo qwen3.5:9b-q4_K_M. Build inclui tessdata_fast 4.1.0 e teste de OCR e inferência. Binários sem assinatura digital.
+
+## Mesa redonda com pedestal central
+O caminho rápido usa texto de um PDF cotado ou OCR de uma imagem nítida.
+Informe o título e as seis cotas explícitas, com unidade, como no exemplo:
+```
+Mesa redonda com pedestal central
+Diâmetro do tampo: 110 cm
+Altura total: 75 cm
+Espessura do tampo: 30 mm
+Diâmetro do pedestal: 120 mm
+Diâmetro da base: 70 cm
+Espessura da base: 25 mm
+```
+A prévia gera tampo, pedestal e base circular separados. Não calcula fixações
+ou estabilidade. Pedestal cônico, tampos ovais ou formas livres não usam esse atalho.

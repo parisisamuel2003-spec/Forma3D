@@ -47,7 +47,7 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.6.5').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.6').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
@@ -83,7 +83,9 @@ class App(tk.Tk):
             ent=ttk.Combobox(form,textvariable=self.vars[k],values=vals,width=16,state='readonly' if k=='tipo' else 'normal') if vals else ttk.Entry(form,textvariable=self.vars[k],width=18); ent.grid(row=row+1,column=col,sticky='ew',padx=3,pady=(0,3)); form.columnconfigure(col,weight=1)
         self.fundo=tk.BooleanVar(value=True); ttk.Checkbutton(form,text='Com fundo',variable=self.fundo).grid(row=11,column=1,sticky='w'); self.confirm=tk.BooleanVar(value=False); ttk.Button(self.manual_panel,text='Gerar modelo manual',style='Accent.TButton',command=self.generate).pack(fill='x',pady=5)
         ttk.Label(right,text='02  Prévia do móvel',style='Section.TLabel').pack(anchor='w'); self.canvas=tk.Canvas(right,height=70,bg='#ffffff',highlightthickness=0); self.canvas.pack(fill='both',expand=True,pady=6); self.canvas.bind('<Configure>',lambda e:self.render()); self.canvas.bind('<ButtonPress-1>',self.drag_start); self.canvas.bind('<B1-Motion>',self.drag); self.hide=tk.BooleanVar(); rr=ttk.Frame(right); rr.pack(fill='x'); ttk.Checkbutton(rr,text='Ocultar frentes',variable=self.hide,command=self.render).pack(side='left'); ttk.Button(rr,text='Isométrica',command=lambda:self.view(.65,.38)).pack(side='right'); ttk.Button(rr,text='Superior',command=lambda:self.view(0,math.pi/2)).pack(side='right'); ttk.Button(rr,text='Frontal',command=lambda:self.view(0,0)).pack(side='right')
-        self.details=ScrollFrame(right,height=175); self.details.pack(fill='x',pady=(4,0))
+        self.details_actions=ttk.Frame(right)
+        self.details_actions.pack(side='bottom',fill='x')
+        self.details=ScrollFrame(right,height=164); self.details.pack(fill='x',pady=(4,0))
         self.questions_panel=ttk.Frame(self.details.body,padding=(3,4)); self.questions_panel.pack(fill='x')
         self.answers={}; self.cabinet_inputs={}; self.cabinet_mode=False; self.preview_meta=None; self.visual_draft=None; self.reference_preview=None
         self.notes=tk.Text(self.details.body,height=4,wrap='word',font=('Segoe UI',10),relief='flat'); self.notes.pack(fill='x',pady=(4,8)); self.details.bind_wheel(self.notes); self.note('Importe um desenho cotado e clique em Gerar 3D com IA local. Medidas adicionais são opcionais. Confira o modelo antes de exportar.')
@@ -144,10 +146,17 @@ class App(tk.Tk):
         if prefix in phases:
             title,value=phases[prefix]; self.progress_title.set(prefix+' • '+title); self.progress_bar['value']=value
         self.progress_detail.set(msg.split(' • ',1)[-1]+' — processando localmente.')
-        self.status.set('IA local em execução • barra superior indica etapas, não tempo restante')
+        self.status.set('Processando no computador • a barra mostra as etapas, não o tempo restante')
     def progress_finish(self,state):
         self.activity_bar.stop()
         if self.progress_timer is not None: self.after_cancel(self.progress_timer); self.progress_timer=None
+        if self.progress_started is not None:
+            elapsed=time.monotonic()-self.progress_started
+            if elapsed<10:
+                self.progress_time.set(f'Tempo decorrido: {elapsed:.1f} s'.replace('.',','))
+            else:
+                seconds=int(elapsed)
+                self.progress_time.set(f'Tempo decorrido: {seconds//60:02d}:{seconds%60:02d}')
         self.progress_started=None
         if state=='success':
             self.progress_bar['value']=5; self.progress_title.set('5/5 • Análise concluída'); self.progress_detail.set('Confira o modelo antes de exportar.')
@@ -200,7 +209,8 @@ class App(tk.Tk):
         self.render()
     def error(self,e): self.status.set('Não concluído'); messagebox.showerror('Forma3D',str(e))
     def clear_questions(self):
-        for child in self.questions_panel.winfo_children(): child.destroy()
+        for panel in (self.questions_panel,self.details_actions):
+            for child in panel.winfo_children(): child.destroy()
         self.resume_btn=None; self.preview_btn=None
         self.answers={}; self.cabinet_inputs={}; self.cabinet_mode=False
         self.details.canvas.yview_moveto(0)
@@ -236,15 +246,14 @@ class App(tk.Tk):
             self.details.bind_wheel(entry)
             entry.bind('<FocusIn>',lambda e,w=entry:self.details.reveal(w))
             if missing and key==missing[0]: entry.focus_set()
-        self.resume_btn=ttk.Button(self.questions_panel,text='Gerar prévia' if missing or manual else 'Aplicar cotas na prévia',command=self.run_ai,style='Accent.TButton'); self.resume_btn.grid(row=1+(len(CABINET_FIELDS)+1)//2,column=0,columnspan=2,sticky='w',pady=(4,0))
-        self.resume_btn.bind('<FocusIn>',lambda e:self.details.reveal(e.widget))
+        self.resume_btn=ttk.Button(self.details_actions,text='Gerar prévia' if missing or manual else 'Aplicar cotas na prévia',command=self.run_ai,style='Accent.TButton'); self.resume_btn.pack(side='left',pady=(4,0))
     def show_questions(self,questions,*,preview_first=False,offer_cabinet=True):
         prior=self.ai_session.get('reply_fields',{})
         self.clear_questions()
         ttk.Label(self.questions_panel,text='Rascunho para conferir' if preview_first else 'Faltam informações',style='Section.TLabel').pack(anchor='w')
         ttk.Label(self.questions_panel,text='A prévia usa as cotas disponíveis. Detalhe só se precisar.' if preview_first else 'Responda abaixo. Medidas sem unidade são em mm (ex.: 15 ou 1,5 cm).').pack(anchor='w',pady=(0,4))
         if preview_first:
-            actions=ttk.Frame(self.questions_panel); actions.pack(fill='x')
+            actions=self.details_actions
             ttk.Button(actions,text='Refinar modelo',command=lambda:self.show_questions(questions,offer_cabinet=offer_cabinet)).pack(side='left')
             if offer_cabinet:
                 self.preview_btn=ttk.Button(actions,text='Montar armário simples em 3D',command=self.quick_cabinet,style='Accent.TButton')
@@ -265,7 +274,7 @@ class App(tk.Tk):
             entry.grid(row=0,column=1,sticky='ew')
             entry.bind('<FocusIn>',lambda e,w=line:area.reveal(w))
             for widget in (line,label,entry): area.bind_wheel(widget)
-        actions=ttk.Frame(self.questions_panel); actions.pack(fill='x',pady=(4,0))
+        actions=self.details_actions
         self.resume_btn=ttk.Button(actions,text='Continuar com as respostas',command=self.run_ai,style='Accent.TButton')
         self.resume_btn.pack(side='left')
         if offer_cabinet:
@@ -368,7 +377,7 @@ class App(tk.Tk):
                 self.clear_questions(); self.show_visual_draft(draft,revision)
                 self.ai_btn.configure(text='Gerar prévia novamente')
                 self.note('Prévia de peças medidas. Não é um projeto de fabricação.\n'+'\n'.join(warnings))
-                self.status.set('Peças medidas prontas. Os detalhes não cotados foram omitidos.')
+                self.status.set(f'{len(parts)} peças prontas • confira o modelo antes de exportar.')
                 self.progress_finish('success')
                 return
             if draft and draft.get('kind')=='estimated':
