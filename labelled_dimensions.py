@@ -70,6 +70,21 @@ def extract(texts):
     count=next(iter(headings)) if len(headings)==1 else None
     return seen,conflict,count if count is not None and 1<=count<=30 and not complex_seen else None
 
+def back_panel(texts):
+    """Read explicit rear-panel notes only, never exterior depth."""
+    values=set()
+    label=r'(?:fundo(?: traseiro)?|painel traseiro)'
+    for source in texts:
+        for line in normalized(source[:5000]).splitlines():
+            line=line.strip().lstrip('-•* ').rstrip('.')
+            if re.fullmatch(rf'(?:sem {label}|{label}\s*[:=–-]\s*(?:nao|ausente))',line):
+                values.add(0)
+            m=re.fullmatch(rf'(?:espessura (?:do )?)?{label}\s*(?:[:=–-]\s*)?(?:(?:em\s+)?(?:mdp|mdf|hdf|compensado)\s+)?(?:de\s+)?({VALUE})',line)
+            if m:
+                try: values.add(input_fields({'fundo_mm':m[1]})['fundo_mm'])
+                except ValueError: pass
+    return next(iter(values)) if len(values)==1 else None, len(values)>1
+
 def panel_thicknesses(texts):
     """Broad structure thickness and distinct top thickness when explicitly stated."""
     result={}

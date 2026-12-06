@@ -47,7 +47,7 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.6.4').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.5').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
@@ -228,6 +228,7 @@ class App(tk.Tk):
             short=label.replace(' total, incluindo portas (mm)',' total').replace(' (mm)','').replace(' (0 se não houver)','')
             suffix=' • obrigatória' if key in missing else ''
             if value is not None: suffix=f' • {value:g} {sources.get(key,"")}' + suffix
+            if key=='fundo_mm' and value is None: suffix=' • a confirmar'
             ttk.Label(self.questions_panel,text=short+suffix,wraplength=165).grid(row=row,column=col,sticky='w',padx=(0,3),pady=2)
             var=tk.StringVar(); self.cabinet_inputs[key]=var
             entry=ttk.Entry(self.questions_panel,textvariable=var,width=8)
@@ -235,7 +236,7 @@ class App(tk.Tk):
             self.details.bind_wheel(entry)
             entry.bind('<FocusIn>',lambda e,w=entry:self.details.reveal(w))
             if missing and key==missing[0]: entry.focus_set()
-        self.resume_btn=ttk.Button(self.questions_panel,text='Gerar prévia' if missing or manual else 'Aplicar cotas na prévia',command=self.run_ai,style='Accent.TButton'); self.resume_btn.grid(row=5,column=0,columnspan=2,sticky='w',pady=(4,0))
+        self.resume_btn=ttk.Button(self.questions_panel,text='Gerar prévia' if missing or manual else 'Aplicar cotas na prévia',command=self.run_ai,style='Accent.TButton'); self.resume_btn.grid(row=1+(len(CABINET_FIELDS)+1)//2,column=0,columnspan=2,sticky='w',pady=(4,0))
         self.resume_btn.bind('<FocusIn>',lambda e:self.details.reveal(e.widget))
     def show_questions(self,questions,*,preview_first=False,offer_cabinet=True):
         prior=self.ai_session.get('reply_fields',{})
@@ -463,7 +464,9 @@ class App(tk.Tk):
         if self.preview_meta or measured:
             if self.format.get() not in ('SKP moderno','SKP legado','PDF vistas'):
                 return self.error('Prévia: exporte apenas SKP ou PDF para revisão. Não é uma lista de fabricação.')
-            if not messagebox.askyesno('Exportar prévia','O arquivo é apenas para conferência visual, não para fabricação. Exportar a prévia?'): return
+            pending=bool(self.preview_meta and self.preview_meta.get('back_status')=='pending')
+            notice='O painel traseiro ainda não foi confirmado e não aparece no arquivo.\n\n' if pending else ''
+            if not messagebox.askyesno('Exportar prévia',notice+'O arquivo é apenas para conferência visual, não para fabricação. Exportar a prévia?'): return
         elif not self.confirm.get(): return self.error('Confirme as medidas e hipóteses antes de exportar.')
         if not self.parts or self.spec is None: return self.error('Gere um modelo antes de exportar.')
         folder=filedialog.askdirectory(title='Pasta de saída')

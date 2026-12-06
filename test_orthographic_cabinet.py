@@ -48,6 +48,18 @@ class OrthographicShortcut(unittest.TestCase):
         self.assertEqual(data['questions'],[])
         self.assertNotEqual(data['cabinet_preview']['sources']['chapa_mm'],'estimada')
 
+    def test_ocr_only_reads_and_edits_back_without_qwen(self):
+        session={}
+        with patch('vision.offline_ocr',return_value=OCR+'Fundo: MDF 6 mm\n') as ocr, \
+             patch('vision._chat',side_effect=AssertionError('O modelo não deve carregar')):
+            data=analyze(drawing(),'','',session=session)
+            self.assertIn('Fundo',[p['name'] for p in data['pieces']])
+            self.assertEqual(data['cabinet_preview']['fields']['fundo_mm'],6)
+            data=analyze(drawing(),'','',session=session,cabinet_answers={'fundo_mm':0})
+            self.assertNotIn('Fundo',[p['name'] for p in data['pieces']])
+            self.assertEqual(data['cabinet_preview']['back_status'],'absent')
+        ocr.assert_called_once()
+
     def test_axis_conflict_does_not_build(self):
         self.assertIsNone(read_orthographic_cabinet(drawing(),OCR.replace('736,697: 360','736,697: 630')))
         self.assertIsNone(read_orthographic_cabinet(drawing(),OCR+'800,697: 375mm\n'))

@@ -6,6 +6,7 @@ from PIL import Image
 import app
 import vision
 from cabinet import preview,input_fields
+from labelled_dimensions import back_panel
 from engine import parse_geometry,skp,geometry_json
 
 def facts(w=1100,h=650,d=380,doors=2):
@@ -26,6 +27,47 @@ class Cabinets(TestCase):
         self.assertEqual(data['cabinet_preview']['sources']['porta_mm'],'estimada')
         self.assertTrue(data['cabinet_preview']['preview_only'])
         self.assertEqual(geometry_json(s,parts)['overall_mm'],[1100,380,650])
+
+    def test_painel_traseiro_separado_na_geometria_e_no_skp(self):
+        f=facts()
+        f['cabinet']['fundo_mm']=6
+        data=preview(f,{})
+        s,parts,q,_=parse_geometry(data)
+        self.assertFalse(q)
+        self.assertEqual(data['cabinet_preview']['back_status'],'modeled')
+        back=next(part for part in parts if part.name=='Fundo')
+        self.assertEqual(back.xyz,(18,374,18))
+        self.assertEqual(back.size,(1064,6,614))
+        self.assertEqual(len(parts),7)
+        self.assertFalse(vision.interference_pairs(parts))
+        self.assertEqual(geometry_json(s,parts)['overall_mm'],[1100,380,650])
+        with TemporaryDirectory() as tmp:
+            target=Path(tmp)/'com-fundo.skp'
+            skp(s,parts,target)
+            from openskp import SkpFile
+            parsed=SkpFile.open(target).parse()
+            self.assertEqual(len(parsed.root.instances),7)
+            self.assertEqual(len(parsed.definitions),7)
+
+    def test_fundo_pendente_nao_e_ausencia_confirmada(self):
+        unknown=preview(facts(),{})
+        self.assertEqual(unknown['cabinet_preview']['back_status'],'pending')
+        self.assertEqual(len(unknown['pieces']),6)
+        self.assertIn('Fundo a confirmar', ' '.join(unknown['warnings']))
+        without=preview(facts(),{},input_fields({'fundo_mm':'0'}))
+        self.assertEqual(without['cabinet_preview']['back_status'],'absent')
+        self.assertNotIn('Fundo',[p['name'] for p in without['pieces']])
+        self.assertEqual(input_fields({'fundo_mm':'0,6 cm'}),{'fundo_mm':6})
+        with self.assertRaises(ValueError):
+            input_fields({'fundo_mm':'0,5 mm'})
+        self.assertTrue(preview(facts(d=100),{}, {'fundo_mm':90})['questions'])
+        self.assertEqual(preview(facts(),{},blocked={'fundo_mm'})['cabinet_preview']['back_status'],'pending')
+
+    def test_texto_distingue_fundo_e_profundidade(self):
+        self.assertEqual(back_panel(['Profundidade: 36 cm','Fundo: MDF 6 mm']),(6,False))
+        self.assertEqual(back_panel(['Sem painel traseiro']),(0,False))
+        self.assertEqual(back_panel(['Fundo: 6 mm','Sem fundo']),(None,True))
+        self.assertEqual(back_panel(['Profundidade: 36 cm']),(None,False))
 
     def test_outro_armario_sem_portas(self):
         s,p,q,_=parse_geometry(preview(facts(800,900,400,0),{}))
