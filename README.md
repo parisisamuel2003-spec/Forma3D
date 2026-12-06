@@ -34,3 +34,12 @@ cotadas, a altura total é calculada localmente.
 Se já houver uma exportação com o mesmo nome, os próximos arquivos recebem
 um sufixo de sequência (por exemplo, `Forma3D_PREVIA_02.skp`). O app mostra
 os nomes realmente gravados ao final e não sobrescreve as versões anteriores.
+
+Em fichas técnicas de armários, registrar que existe painel traseiro ou que
+há prateleiras não implica saber suas medidas e posições. Se a ficha confirmar
+a traseira mas não indicar sua espessura, a prévia pedirá somente essa medida.
+Prateleiras sem medidas continuam fora da geometria de revisão.
+
+Se o catálogo informar apenas o diâmetro e a altura de uma mesa redonda, o
+volume circular pode ser exibido como referência, sem exportação de peças.
+Uma vista cotada do pedestal e da base permite tentar o detalhamento.

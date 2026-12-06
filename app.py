@@ -49,7 +49,7 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.6.10').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.11').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
@@ -318,7 +318,8 @@ class App(tk.Tk):
         except ValueError as exc: return self.error(exc)
         fields.update(values)
         missing=[k for k in ('largura_mm','altura_mm','profundidade_mm') if k not in fields]
-        self.show_cabinet({'fields':fields,'sources':(self.preview_meta or {}).get('sources',{}),'missing':missing},manual=True)
+        known_features={k:preview[k] for k in ('rear_confirmed','shelf_count') if k in preview}
+        self.show_cabinet({'fields':fields,'sources':preview.get('sources',{}),'missing':missing,**known_features},manual=True)
         self.ai_session['manual_fields']=fields
         self.status.set('Confira ou complete as cotas e gere a prévia sem rodar a IA.')
     def show_cabinet(self,meta,manual=False):
@@ -330,9 +331,11 @@ class App(tk.Tk):
             row=1+i//2; col=(i%2)*2
             value=fields.get(key)
             short=label.replace(' total, incluindo portas (mm)',' total').replace(' (mm)','').replace(' (0 se não houver)','')
+            if key=='fundo_mm' and meta.get('rear_confirmed'): short='Espessura do fundo (mm)'
             suffix=' • obrigatória' if key in missing else ''
             if value is not None: suffix=f' • {value:g} {sources.get(key,"")}' + suffix
-            if key=='fundo_mm' and value is None: suffix=' • a confirmar'
+            if key=='fundo_mm' and value is None:
+                suffix=' • só falta a espessura' if meta.get('rear_confirmed') else ' • a confirmar'
             ttk.Label(self.questions_panel,text=short+suffix,wraplength=165).grid(row=row,column=col,sticky='w',padx=(0,3),pady=2)
             var=tk.StringVar(); self.cabinet_inputs[key]=var
             entry=ttk.Entry(self.questions_panel,textvariable=var,width=8)
@@ -403,6 +406,7 @@ class App(tk.Tk):
         session['part_answers']={**session.get('part_answers',{}),**part_values}
         if manual and self.preview_meta and not session.get('facts'):
             session['cabinet_base']={k:v for k,v in self.preview_meta.get('fields',{}).items() if self.preview_meta.get('sources',{}).get(k)!='estimada'}
+            session['cabinet_base'].update({k:self.preview_meta[k] for k in ('rear_confirmed','shelf_count') if k in self.preview_meta})
             session['cabinet_base_sources']=self.preview_meta.get('sources',{})
         session['reply_fields']={**session.get('reply_fields',{}),**raw}
         saved=dict(session.get('normalized_replies',{}))
@@ -458,8 +462,16 @@ class App(tk.Tk):
             if questions:
                 if data.get('visual_draft'): self.show_visual_draft(data['visual_draft'],revision)
                 if meta is not None: self.show_cabinet(meta,manual)
+                elif session.get('round_outline') and (self.visual_draft or {}).get('kind')=='envelope':
+                    self.clear_questions()
+                    self.show_detail_actions(118)
+                    ttk.Label(self.questions_panel,text='Mesa redonda: volume externo lido',
+                              style='Section.TLabel').pack(anchor='w')
+                    self.preview_btn=ttk.Button(self.details_actions,text='Adicionar vista cotada da base',
+                                                command=self.add_views,style='Accent.TButton')
+                    self.preview_btn.pack(side='left',pady=(4,0))
                 elif session.get('part_sources'): self.show_questions(questions,offer_cabinet=False)
-                else: self.show_questions(questions,preview_first=bool(self.parts) and not bool(session.get('reply_fields')))
+                else: self.show_questions(questions,preview_first=bool(self.parts) and not bool(session.get('reply_fields')),offer_cabinet=not session.get('round_outline'))
                 self.ai_btn.configure(text='Continuar com as respostas')
                 self.progress_finish('questions')
                 if self.parts and meta is None and not session.get('reply_fields'):

@@ -109,6 +109,12 @@ def preview(facts, known, overrides=None, *, manual=False, source_tiers=None, bl
           'omitted':['Ferragens, puxadores e divisões internas não foram modelados.']}
     back=values.get('fundo_mm') if 'fundo_mm' not in unresolved else None
     meta['back_status']='pending' if back is None else ('absent' if back==0 else 'modeled')
+    rear_confirmed=known.get('rear_confirmed') is True
+    shelf_count=known.get('shelf_count')
+    if rear_confirmed and back is None and 'fundo_mm' not in unresolved:
+        meta['rear_confirmed']=True
+    if type(shelf_count) is int and 0<=shelf_count<=30:
+        meta['shelf_count']=shelf_count
     base['cabinet_preview']=meta
     if missing:
         base['questions']=[FIELDS[k]+(' • cotas conflitantes' if k in unresolved else '') for k in missing]
@@ -144,7 +150,15 @@ def preview(facts, known, overrides=None, *, manual=False, source_tiers=None, bl
     if back:
         add('Fundo',(t,d-back,t),(w-2*t,back,h-t-top))
     elif back is None:
-        meta['omitted'].append('Fundo a confirmar: informe a espessura ou digite 0 se o móvel não tiver fundo.')
+        if meta.get('rear_confirmed'):
+            meta['omitted'].append('A referência indica traseira fechada. Informe apenas a espessura do painel traseiro.')
+        elif 'fundo_mm' in unresolved:
+            meta['omitted'].append('As referências discordam sobre o fundo. Informe a espessura ou 0 se não houver.')
+        else:
+            meta['omitted'].append('Fundo a confirmar: informe a espessura ou digite 0 se o móvel não tiver fundo.')
+    if shelf_count:
+        noun='prateleira' if shelf_count==1 else 'prateleiras'
+        meta['omitted'].append(f'Referência informa {shelf_count} {noun}. Opcionais nesta prévia: não foram inventadas posições nem medidas.')
     if count:
         leaf=compute('porta_igual',[w,0,0,g,count])
         for i in range(count): add(f'Porta {i+1}',(i*(leaf+g),0,0),(leaf,pt,h-top if full_top else h))

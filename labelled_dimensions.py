@@ -100,3 +100,28 @@ def panel_thicknesses(texts):
                     except (KeyError,ValueError): pass
         if len(seen)==1: result[key]=next(iter(seen))
     return result
+
+
+SHELF_COUNT_WORDS={'uma':1,'um':1,'duas':2,'dois':2,'tres':3,'quatro':4,
+                   'cinco':5,'seis':6,'sete':7,'oito':8,'nove':9,'dez':10}
+SHELVES=re.compile(r'^(?:(?:possui|contem|acompanha)\s+)?([0-9]{1,2}|uma|um|duas|dois|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+prateleiras?\b')
+REAR_PRESENT=re.compile(r'^(?:traseira\s+(?:revestida|fechada)|(?:com|possui)\s+(?:fundo|painel traseiro))\b')
+
+def catalogue_features(texts):
+    """Recall explicit features without fabricating their geometry or position."""
+    shelves=set(); rear=False
+    for src in texts:
+        for line in normalized(src[:5000]).splitlines():
+            line=line.strip().lstrip('-•* ')
+            rear|=bool(REAR_PRESENT.match(line))
+            if m:=SHELVES.match(line):
+                raw=m[1]
+                n=int(raw) if raw.isdecimal() else SHELF_COUNT_WORDS[raw]
+                if 1<=n<=30:
+                    shelves.add(n)
+            elif re.fullmatch(r'sem prateleiras?\.?;?',line):
+                shelves.add(0)
+    result={}
+    if rear: result['rear_confirmed']=True
+    if len(shelves)==1: result['shelf_count']=next(iter(shelves))
+    return result

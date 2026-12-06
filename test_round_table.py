@@ -192,3 +192,34 @@ class CircularPedestal(unittest.TestCase):
              patch('app.needs_setup',return_value=True):
             App.select(existing)
         existing.run_ai.assert_not_called()
+
+
+    def test_catalogue_prose_preserves_a_circular_outline_when_model_is_off(self):
+        from round_table import read_round_outline
+        txt='Mesa redonda medindo 120 cm de diâmetro e\n735 mm de altura; calha central não cotada.'
+        dims={'largura_mm':1200,'profundidade_mm':1200,'altura_mm':735}
+        self.assertEqual(read_round_outline([txt]),dims)
+        self.assertEqual(read_round_outline([txt,txt.replace('120 cm','130 cm')]),{})
+        im=Image.new('RGB',(80,80),'white')
+        with patch('vision._chat',side_effect=OSError('Sem IA')), \
+             patch('vision.offline_ocr',side_effect=AssertionError('PDF com texto')):
+            result=analyze(im,txt,'')
+        self.assertEqual(result['overall_mm'],[1200,1200,735])
+        self.assertEqual(result['visual_draft']['kind'],'envelope')
+        self.assertEqual(result['visual_draft']['model']['pieces'][0]['shape'],'cylinder')
+        self.assertIn('vista cotada da base',result['questions'][0])
+
+
+    def test_round_outline_ui_offers_the_missing_view_not_armario(self):
+        from app import App
+        app=App();self.addCleanup(app.destroy)
+        session={}
+        scene=Image.new('RGB',(100,100),'white')
+        with patch('vision._chat',side_effect=OSError('Sem IA')), \
+             patch('vision.offline_ocr',side_effect=AssertionError('PDF com texto')):
+            result=analyze(scene,'Mesa redonda medindo 1200 mm de diâmetro e 735 mm altura.','',session=session)
+        self.assertTrue(session['round_outline'])
+        app.ai_result(result,app.analysis_revision,session)
+        self.assertEqual(app.visual_draft['kind'],'envelope')
+        self.assertEqual(app.preview_btn.cget('text'),'Adicionar vista cotada da base')
+        self.assertFalse(app.answers)

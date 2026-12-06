@@ -7,10 +7,10 @@ from cabinet import FIELDS as CABINET_FIELDS, preview as cabinet_preview
 from visual_draft import provisional
 from multiview import fuse
 from technical_base import analysis_context
-from labelled_dimensions import extract as labelled_dimensions, panel_thicknesses, back_panel
+from labelled_dimensions import extract as labelled_dimensions, panel_thicknesses, back_panel, catalogue_features
 from dimension_diagram import visible_axes
 from cabinet_photo import read_dimensioned_cabinet
-from round_table import inspect_round_pedestal, round_from_reference
+from round_table import inspect_round_pedestal, read_round_outline, round_from_reference
 from orthographic_cabinet import read_orthographic_cabinet
 from part_recovery import plan_l, catalog_parts, data_for, mirage_shelving
 FIELDS={'tipo':{'type':'string','enum':TYPES+['nao_suportado']}, **{k:{'type':['number','null']} for k in ('largura','altura','profundidade','espessura')}, **{k:{'type':['integer','null']} for k in ('prateleiras','colunas','gavetas','portas')}, 'fundo':{'type':['boolean','null']}, 'material':{'type':['string','null']}, 'observacoes':{'type':'string'}}
@@ -221,8 +221,10 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
     if session.get('auto_cabinet') and not instructions.strip() and not extra_views:
         labels,count=session['auto_cabinet']
         edits={**(user_dimensions or {}),**(cabinet_answers or {})}
-        return cabinet_preview({'cabinet':{'kind':'rectangular','portas':count}},labels,edits,
-                               source_tiers={k:'lida na referência' for k in labels})
+        return cabinet_preview({'cabinet':{'kind':'rectangular','portas':count}},
+                               {**labels,**session.get('catalogue_features',{})},edits,
+                               source_tiers={k:'lida na referência' for k in labels},
+                               blocked={'fundo_mm'} if session.get('rear_evidence',(None,False))[1] else ())
     if (im is not None and not text.strip() and not manual_cabinet and
             not (extra_views or user_dimensions or cabinet_answers or instructions.strip() or session.get('auto_cabinet'))):
         try:
@@ -277,7 +279,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             notify(f'1/5 • Lendo cotas da referência {index} de {len(inputs)}')
             axis,conflicts,_=labelled_dimensions([pdf_text])
             ocr=None
-            round_notes=inspect_round_pedestal([pdf_text])
+            round_notes=inspect_round_pedestal([pdf_text]) or read_round_outline([pdf_text])
             # A true text PDF can be answered immediately from its available cotas.
             # OCR is for image-only inputs, not another guess at an existing text layer.
             if not round_notes and (len(axis)<3 or conflicts):
@@ -291,8 +293,17 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                 return table
         labelled,label_conflicts,count=labelled_dimensions(sources)
         rear,rear_conflict=back_panel(sources)
+        features=catalogue_features(sources)
+        session['catalogue_features']=features
+        if features.get('rear_confirmed') and rear==0: rear,rear_conflict=None,True
+        back_blocked={'fundo_mm'} if rear_conflict else ()
         session['rear_evidence']=rear,rear_conflict
         user_values={**(user_dimensions or {}),**(cabinet_answers or {})}
+        circular=read_round_outline(sources) if len(inputs)==1 and not (user_values or manual_cabinet or label_conflicts) else {}
+        if circular and any(k in labelled and abs(labelled[k]-val)>.5 for k,val in circular.items()):
+            circular={}
+        if circular: labelled.update(circular)
+        session['round_outline']=bool(circular)
         early,_,_,waiting=fuse([],labelled,{k:'lida no texto' for k in labelled},label_conflicts,user_values)
         if (len(inputs)==1 and captured[0][2] and not text.strip() and not user_values
                 and not label_conflicts and not instructions.strip() and not manual_cabinet):
@@ -304,8 +315,8 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                 doors=ortho['portas']
                 read_values={k:val for k,val in ortho.items() if k!='portas'}
                 if rear is not None: read_values['fundo_mm']=rear
-                result=cabinet_preview({'cabinet':{'kind':'rectangular','portas':doors}},read_values,
-                                       source_tiers={k:'lida na referência' for k in read_values})
+                result=cabinet_preview({'cabinet':{'kind':'rectangular','portas':doors}},{**read_values,**features},
+                                       source_tiers={k:'lida na referência' for k in read_values},blocked=back_blocked)
                 if result and not result['questions']:
                     session['dimension_evidence']=read_values
                     session['auto_cabinet']=(read_values,doors)
@@ -321,7 +332,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             extracted_draft=provisional({'visual_volume':diagram},{})
             extracted_draft['kind']='diagram'
         elif labelled:
-            extracted_draft=provisional({'visual_volume':early},{},waiting)
+            extracted_draft=provisional({'visual_volume':early,'round_outline':bool(circular)},{},waiting)
         if on_preview and extracted_draft: on_preview(extracted_draft)
         if not waiting and len(early)==3 and not manual_cabinet:
             # Only exact text cotas are used here. Cross-view scale estimates must
@@ -338,7 +349,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             read_panels=panel_thicknesses(sources)
             if rear is not None: read_panels['fundo_mm']=rear
             evidence={**labelled,**read_panels}
-            result=cabinet_preview({'cabinet':{'kind':'rectangular','portas':count}},evidence,source_tiers={k:'lida na referência' for k in evidence})
+            result=cabinet_preview({'cabinet':{'kind':'rectangular','portas':count}},{**evidence,**features},source_tiers={k:'lida na referência' for k in evidence},blocked=back_blocked)
             if result and not result['questions']:
                 session['dimension_evidence']=labelled
                 session['auto_cabinet']=({**labelled,**read_panels},count)
@@ -356,7 +367,8 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                     # Keep auto-read geometry visible if the optional detailed model fails.
                     message=('Cotas lidas pelas linhas do desenho; confira os eixos.' if diagram else
                              'Volume externo pelas cotas identificadas no texto.')
-                    data={**extracted_draft['model'],'questions':['A análise detalhada não foi concluída.'], 
+                    question=('Envie uma vista cotada da base e do pedestal para detalhar a mesa.' if circular else 'A análise detalhada não foi concluída.')
+                    data={**extracted_draft['model'],'questions':[question], 
                           'warnings':[message,'Detalhamento indisponível: '+str(exc)[:160]],
                           'visual_draft':extracted_draft}
                     session['questions']=data['questions']
@@ -394,6 +406,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
     from cabinet import ALIASES as detail_aliases
     cabinet_known={k:v for k,v in known.items() if detail_aliases.get(k,k) in detail_keys}
     rear,rear_conflict=session.get('rear_evidence',(None,False))
+    cabinet_known.update(session.get('catalogue_features',{}))
     if rear is not None: cabinet_known['fundo_mm']=rear
     if rear_conflict: blocked=blocked | {'fundo_mm'}
     cabinet=cabinet_preview(facts_for_cabinet,{**cabinet_known,**fusion},effective_answers,manual=manual_cabinet,

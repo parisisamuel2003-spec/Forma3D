@@ -117,3 +117,26 @@ def build_round_pedestal(values, *, source, derived=()):
     model={'unit':'mm','overall_mm':[w,w,h],'pieces':pieces,'questions':[],'warnings':warnings}
     parse_geometry(model)
     return {**model,'visual_draft':{'kind':'measured_parts','model':model}}
+
+
+OUTLINE = re.compile(
+    rf'\bmesa (?:de reuniao )?redonda\s+(?:medindo|mede|com)\s+({VALUE})\s+de diametro\s+'
+    rf'(?:e|x|×)\s+({VALUE})\s+(?:de\s+)?altura\b'
+)
+
+def read_round_outline(texts):
+    """Recover overall dimensions from catalogue prose, not construction geometry."""
+    pairs=set()
+    for src in texts:
+        text=re.sub(r'\s+',' ',normalized(src[:5000]))
+        for match in OUTLINE.finditer(text):
+            values=[]
+            for raw in match.groups():
+                amount,unit=re.fullmatch(r'([0-9]+(?:[.,][0-9]+)?)\s*(mm|cm|m)',raw).groups()
+                values.append(round(float(amount.replace(',','.'))*{'mm':1,'cm':10,'m':1000}[unit],6))
+            if all(1<=v<=15000 for v in values):
+                pairs.add(tuple(values))
+    if len(pairs)!=1:
+        return {}
+    diameter,height=next(iter(pairs))
+    return {'largura_mm':diameter,'profundidade_mm':diameter,'altura_mm':height}

@@ -46,6 +46,8 @@ def provisional(facts,known,blocked=(),candidate=None):
             except (TypeError,ValueError,KeyError,IndexError): pass
     if any(x is None for x in sizes):
         return {'kind':'reference','missing':[label for label,x in zip(LABELS,sizes) if x is None]}
+    circular=facts.get('round_outline') is True and sizes[0]==sizes[1]
+    shape='cylinder' if circular else 'box'
     data={'unit':'mm','questions':[],'warnings':[],'overall_mm':sizes,
-          'pieces':[{'name':'Envelope externo (referência)', 'shape':'box', 'origin_mm':[0,0,0], 'size_mm':sizes}]}
+          'pieces':[{'name':'Envelope externo (referência)', 'shape':shape, 'origin_mm':[0,0,0], 'size_mm':sizes}]}
     return {'kind':'envelope','model':data}

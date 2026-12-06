@@ -74,6 +74,25 @@ class AutomaticReference(unittest.TestCase):
         self.assertEqual(len(modified['pieces']),5)
         self.assertIn('Fundo',[p['name'] for p in modified['pieces']])
 
+    def test_catalogue_remembers_rear_and_shelves_without_inventing_geometry(self):
+        text='\n'.join([*CAPTION,'Possui três prateleiras com regulagem', 'Traseira revestida'])
+        image=Image.new('RGB',(80,80),'white')
+        with patch('vision._chat',side_effect=AssertionError('Não carregar Qwen')), \
+             patch('vision.offline_ocr',side_effect=AssertionError('PDF com texto')):
+            session={}
+            preview=analyze(image,text,'',session=session)
+            edited=analyze(image,text,'',session=session,cabinet_answers={'fundo_mm':6})
+            conflict=analyze(image,text+'\nSem fundo','')
+        self.assertEqual(preview['cabinet_preview']['shelf_count'],3)
+        self.assertTrue(preview['cabinet_preview']['rear_confirmed'])
+        self.assertEqual(preview['cabinet_preview']['back_status'],'pending')
+        self.assertFalse(any(p['name']=='Fundo' or 'Prateleira' in p['name'] for p in preview['pieces']))
+        self.assertEqual(edited['cabinet_preview']['shelf_count'],3)
+        self.assertEqual(edited['cabinet_preview']['back_status'],'modeled')
+        self.assertIn('Fundo',[p['name'] for p in edited['pieces']])
+        self.assertEqual(conflict['cabinet_preview']['back_status'],'pending')
+        self.assertIn('discordam',' '.join(conflict['warnings']))
+
     def test_catalogue_axis_order_excludes_packaging(self):
         text=('Armário 2 Portas II Y37\nTampo em Tamburato 37 mm\nEstrutura em MDP 15 mm\n'
               'Medidas do produto: 770 x 444 x 1606mm (C x P x A);\n'
