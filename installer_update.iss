@@ -1,7 +1,7 @@
 [Setup]
 AppId=Forma3D.Offline.05.Update
 AppName=Forma3D - Atualizacao
-AppVersion=0.6.7
+AppVersion=0.6.8
 DefaultDirName={localappdata}\Programs\Forma3D05
 UsePreviousAppDir=no
 DisableProgramGroupPage=yes
@@ -12,7 +12,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Uninstallable=no
 CreateUninstallRegKey=no
 OutputDir=output
-OutputBaseFilename=Forma3D_Atualizacao_0.6.7
+OutputBaseFilename=Forma3D_Atualizacao_0.6.8
 Compression=lzma2/fast
 SolidCompression=yes
 CloseApplications=yes

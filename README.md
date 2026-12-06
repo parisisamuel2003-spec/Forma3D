@@ -24,3 +24,9 @@ Se as cotas não estiverem legíveis na imagem, abra **Mesa redonda por medidas*
 na tela inicial. Preencha as seis cotas para gerar, salvar e reabrir a prévia
 sem IA. Além do SKP e do PDF, a prévia pode ser exportada como DXF de revisão
 em milímetros, com um grupo de faces por peça (não é um DWG nem lista de corte).
+
+Com o modo offline já preparado, **Gerar ao importar** inicia a análise logo
+após abrir a referência. Desmarque se precisar anexar outras vistas antes de
+processar. A mesa redonda reconhecida pede apenas as cotas que faltam ou
+discordam. Se a altura do pedestal, a espessura da base e a do tampo estiverem
+cotadas, a altura total é calculada localmente.

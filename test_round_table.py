@@ -138,3 +138,57 @@ class CircularPedestal(unittest.TestCase):
                 app.export()
             errors.assert_not_called()
             self.assertTrue((Path(name)/'Forma3D_PREVIA_faces.dxf').exists())
+
+    def test_completa_altura_com_regra_tecnica_sem_perguntar(self):
+        text=COTAS.replace('Altura total: 75 cm','Altura do pedestal: 695 mm')
+        with patch('vision._chat',side_effect=AssertionError('Sem Qwen')), \
+             patch('vision.offline_ocr',side_effect=AssertionError('PDF com texto')):
+            result=analyze(Image.new('RGB',(100,100),'white'),text,'')
+        self.assertEqual(result['overall_mm'],[1100,1100,750])
+        self.assertFalse(result['questions'])
+        self.assertIn('Altura total = 750 mm',' '.join(result['warnings']))
+
+    def test_pede_so_cota_que_falta_sem_reler_nem_carregar_ia(self):
+        text=COTAS.replace('Diâmetro da base: 70 cm','')
+        with patch('vision._chat',side_effect=AssertionError('Sem Qwen')), \
+             patch('vision.offline_ocr',side_effect=AssertionError('PDF com texto')):
+            result=analyze(Image.new('RGB',(100,100),'white'),text,'')
+        self.assertEqual(result['questions'],['Diâmetro da base'])
+        self.assertEqual(result['round_table_form']['pending'],['base_d'])
+        self.assertEqual(len(result['round_table_form']['values']),5)
+        other=analyze(Image.new('RGB',(100,100),'white'),COTAS+'\nDiâmetro da base: 80 cm','')
+        self.assertEqual(other['round_table_form']['conflicts'],['base_d'])
+        self.assertNotIn('base_d',other['round_table_form']['values'])
+
+    def test_formulario_de_refino_so_tem_o_campo_pendente(self):
+        from app import App
+        app=App();self.addCleanup(app.destroy)
+        scene=Image.new('RGB',(100,100),'white')
+        result=analyze(scene,COTAS.replace('Diâmetro da base: 70 cm',''),'')
+        with patch('vision._chat',side_effect=AssertionError('Sem Qwen')), \
+             patch('vision.offline_ocr',side_effect=AssertionError('Sem OCR na resposta')):
+            app.ai_result(result,app.analysis_revision,{})
+            self.assertEqual(list(app.round_missing_inputs),['base_d'])
+            app.round_missing_inputs['base_d'].set('70 cm')
+            app.resume_btn.invoke()
+        self.assertEqual(len(app.parts),3)
+        self.assertEqual(app.visual_draft['kind'],'measured_parts')
+        self.assertEqual(app.round_missing_inputs,{})
+
+    def test_importacao_dispara_geracao_automaticamente_quando_pronto(self):
+        from unittest.mock import Mock
+        from app import App
+        existing=Mock(busy=False)
+        existing.user_dimensions={}
+        existing.im=object()
+        existing.auto_generate.get.return_value=True
+        with patch('app.filedialog.askopenfilename',return_value='cotado.pdf'), \
+             patch('app.needs_setup',return_value=False):
+            App.select(existing)
+        existing.refresh_reference.assert_called_once()
+        existing.run_ai.assert_called_once()
+        existing.run_ai.reset_mock()
+        with patch('app.filedialog.askopenfilename',return_value='cotado.pdf'), \
+             patch('app.needs_setup',return_value=True):
+            App.select(existing)
+        existing.run_ai.assert_not_called()

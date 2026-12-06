@@ -10,7 +10,7 @@ from technical_base import analysis_context
 from labelled_dimensions import extract as labelled_dimensions, panel_thicknesses, back_panel
 from dimension_diagram import visible_axes
 from cabinet_photo import read_dimensioned_cabinet
-from round_table import round_pedestal
+from round_table import inspect_round_pedestal, round_from_reference
 from orthographic_cabinet import read_orthographic_cabinet
 from part_recovery import plan_l, catalog_parts, data_for, mirage_shelving
 FIELDS={'tipo':{'type':'string','enum':TYPES+['nao_suportado']}, **{k:{'type':['number','null']} for k in ('largura','altura','profundidade','espessura')}, **{k:{'type':['integer','null']} for k in ('prateleiras','colunas','gavetas','portas')}, 'fundo':{'type':['boolean','null']}, 'material':{'type':['string','null']}, 'observacoes':{'type':'string'}}
@@ -214,9 +214,10 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                                source_tiers=session.get('cabinet_base_sources',{}))
     dimensions_entered=bool(user_dimensions or cabinet_answers)
     if im is not None and not (manual_cabinet or instructions.strip() or dimensions_entered or extra_views):
-        if table:=round_pedestal([text]):
-            notify('5/5 • Mesa redonda montada pelas cotas, sem carregar a IA')
-            return table
+        if table:=round_from_reference([text]):
+            if not table['questions']:
+                notify('5/5 • Mesa redonda montada pelas cotas, sem carregar a IA')
+                return table
     if session.get('auto_cabinet') and not instructions.strip() and not extra_views:
         labels,count=session['auto_cabinet']
         edits={**(user_dimensions or {}),**(cabinet_answers or {})}
@@ -276,14 +277,17 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             notify(f'1/5 • Lendo cotas da referência {index} de {len(inputs)}')
             axis,conflicts,_=labelled_dimensions([pdf_text])
             ocr=None
-            if len(axis)<3 or conflicts:
+            round_notes=inspect_round_pedestal([pdf_text])
+            # A true text PDF can be answered immediately from its available cotas.
+            # OCR is for image-only inputs, not another guess at an existing text layer.
+            if not round_notes and (len(axis)<3 or conflicts):
                 try: ocr=offline_ocr(picture)
                 except Exception: pass  # read_view retains its usual warning path
             captured.append((picture,pdf_text,ocr))
         sources=[t.split('\nPosições de cotas (0–1000):')[0] for _,t,_ in captured]+[t for _,_,t in captured if t]
         if not (manual_cabinet or instructions.strip() or dimensions_entered):
-            if table:=round_pedestal(sources):
-                notify('5/5 • Mesa redonda montada pelas cotas, sem carregar a IA')
+            if table:=round_from_reference(sources):
+                notify('5/5 • Mesa redonda reconhecida; confira as cotas' if table['questions'] else '5/5 • Mesa redonda montada pelas cotas, sem carregar a IA')
                 return table
         labelled,label_conflicts,count=labelled_dimensions(sources)
         rear,rear_conflict=back_panel(sources)

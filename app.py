@@ -48,7 +48,7 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.6.7').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.8').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
@@ -63,6 +63,8 @@ class App(tk.Tk):
         views=ttk.Frame(left); views.pack(fill='x',pady=(3,2))
         ttk.Button(views,text='+ Outras vistas',command=self.add_views).pack(side='left')
         ttk.Button(views,text='Limpar vistas',command=self.clear_views).pack(side='left',padx=3)
+        self.auto_generate=tk.BooleanVar(value=True)
+        ttk.Checkbutton(left,text='Gerar ao importar',variable=self.auto_generate).pack(anchor='w')
         self.extra_views=[]; self.views_status=tk.StringVar(value='Frente, lateral e superior • mesmo móvel')
         ttk.Label(left,textvariable=self.views_status,wraplength=335).pack(anchor='w')
         ttk.Label(left,text='Cotas conhecidas em mm (opcional)').pack(anchor='w',pady=(5,2))
@@ -216,11 +218,13 @@ class App(tk.Tk):
         self.analysis_revision+=1; self.ai_session={}; self.clear_questions(); self.ai_btn.configure(text='Gerar 3D com IA local'); self.clear_model()
     def note(self,t): self.notes.delete('1.0','end'); self.notes.insert('1.0',t)
     def select(self):
+        if self.busy: return self.error('Aguarde a análise atual antes de trocar a referência.')
         f=filedialog.askopenfilename(filetypes=[('Referências','*.png *.jpg *.jpeg *.webp *.bmp *.pdf')])
         if f:
             self.extra_views=[]; self.views_status.set('Frente, lateral e superior • mesmo móvel')
             for value in self.user_dimensions.values(): value.set('')
             self.path=f; self.page.set('1'); self.refresh_reference()
+            if self.im is not None and self.auto_generate.get() and not needs_setup(): self.run_ai()
     def add_views(self):
         if self.busy: return self.error('Aguarde a análise atual antes de adicionar outras vistas.')
         if self.im is None: return self.error('Selecione a vista principal primeiro.')
@@ -255,8 +259,41 @@ class App(tk.Tk):
         for panel in (self.questions_panel,self.details_actions):
             for child in panel.winfo_children(): child.destroy()
         self.resume_btn=None; self.preview_btn=None
-        self.answers={}; self.cabinet_inputs={}; self.cabinet_mode=False
+        self.answers={}; self.cabinet_inputs={}; self.cabinet_mode=False; self.round_missing_inputs={}
         self.details.canvas.yview_moveto(0)
+    def show_round_refinement(self, form):
+        self.clear_questions()
+        known=form['values']; requested=form['pending']
+        ttk.Label(self.questions_panel,text='Mesa redonda identificada',style='Section.TLabel').pack(anchor='w')
+        n=len(known)
+        ttk.Label(self.questions_panel,text=f'O app já tem {n} de 6 cotas. Complete só as indicadas abaixo.',
+                  wraplength=385).pack(anchor='w',pady=(2,5))
+        self.round_missing_inputs={}
+        for k in requested:
+            row=ttk.Frame(self.questions_panel)
+            row.pack(fill='x',pady=2)
+            label=TABLE_FIELDS[k]+(' • cotas incompatíveis' if k in form['conflicts'] else '')
+            ttk.Label(row,text=label,wraplength=220).pack(side='left')
+            value=tk.StringVar()
+            self.round_missing_inputs[k]=value
+            entry=ttk.Entry(row,textvariable=value,width=13)
+            entry.pack(side='right')
+            self.details.bind_wheel(entry)
+            entry.bind('<FocusIn>',lambda e,w=entry:self.details.reveal(w))
+        def apply():
+            if self.busy: return
+            values={**{k:format(v,'.12g') for k,v in known.items()},
+                    **{k:v.get() for k,v in self.round_missing_inputs.items()}}
+            try:
+                result=manual_round_table(values,source='Cotas lidas, calculadas e confirmadas')
+            except ValueError as e:
+                self.error(e); return
+            self.analysis_revision+=1
+            self.progress_begin(False)
+            self.ai_result(result,self.analysis_revision,{})
+        self.resume_btn=ttk.Button(self.details_actions,text='Gerar com as cotas confirmadas',command=apply,style='Accent.TButton')
+        self.resume_btn.pack(side='left',pady=(4,0))
+
     def quick_cabinet(self):
         if self.busy: return
         preview=self.preview_meta or {}
@@ -397,6 +434,12 @@ class App(tk.Tk):
             previous_questions=self.ai_session.get('questions') or []
             self.ai_session=session
             meta=data.get('cabinet_preview')
+            if round_form:=data.get('round_table_form'):
+                self.show_round_refinement(round_form)
+                self.progress_finish('questions')
+                self.status.set('Mesa redonda reconhecida. Complete apenas as cotas indicadas.')
+                self.note('Sem chute: cotas não lidas ou em conflito precisam de confirmação.')
+                return
             if questions:
                 if data.get('visual_draft'): self.show_visual_draft(data['visual_draft'],revision)
                 if meta is not None: self.show_cabinet(meta,manual)
