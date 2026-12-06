@@ -40,6 +40,14 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(len(r['pieces']),7)
         self.assertEqual(r['questions'],[])
 
+    def test_known_dimensions_show_envelope_even_if_ai_asks_for_inside(self):
+        session={'facts':{'views':[],'dimensions':[],'components':[],'uncertainties':[]},'image':'mock'}
+        incomplete={**INCOMPLETE,'questions':['Qual é a largura total do vão interno?','Qual é a altura interna?']}
+        with patch('vision._chat',return_value=incomplete):
+            r=analyze(None,'','',session=session,user_dimensions=DIMENSIONS)
+        self.assertEqual(r['visual_draft']['kind'],'envelope')
+        self.assertEqual(r['visual_draft']['model']['overall_mm'],[1100,360,600])
+
     @unittest.skipUnless(sys.platform=='win32','Teste da interface Tk no Windows')
     def test_windows_actual_buttons_feedback_and_fallback(self):
         from app import App
@@ -58,6 +66,7 @@ class ResumeTests(unittest.TestCase):
         with patch('app.threading.Thread',ImmediateThread), patch('app.needs_setup',return_value=False), patch('vision._chat',return_value=dict(INCOMPLETE)):
             a.resume_btn.invoke()
             self.assertTrue(a.busy)
+            self.assertEqual(a.visual_draft['kind'],'envelope')
             self.assertTrue(a.resume_btn.instate(['disabled']))
             self.assertLess(a.pack_slaves().index(a.progress_panel),a.pack_slaves().index(a.main_panel))
             a.update()
