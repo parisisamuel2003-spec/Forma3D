@@ -30,3 +30,7 @@ após abrir a referência. Desmarque se precisar anexar outras vistas antes de
 processar. A mesa redonda reconhecida pede apenas as cotas que faltam ou
 discordam. Se a altura do pedestal, a espessura da base e a do tampo estiverem
 cotadas, a altura total é calculada localmente.
+
+Se já houver uma exportação com o mesmo nome, os próximos arquivos recebem
+um sufixo de sequência (por exemplo, `Forma3D_PREVIA_02.skp`). O app mostra
+os nomes realmente gravados ao final e não sobrescreve as versões anteriores.

@@ -12,6 +12,7 @@ from drawing import shapes,fit,pdf
 from visual_draft import provisional
 from part_recovery import answer_updates
 from round_table import MANUAL_FIELDS as TABLE_FIELDS, manual_round_table
+from export_files import free_stem, write_new_file
 
 
 class ScrollFrame(ttk.Frame):
@@ -48,7 +49,7 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.6.9').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.10').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
@@ -591,17 +592,43 @@ class App(tk.Tk):
         if not self.parts or self.spec is None: return self.error('Gere um modelo antes de exportar.')
         folder=filedialog.askdirectory(title='Pasta de saída')
         if not folder:return
-        s,p=self.spec,self.parts; root=Path(folder); name=('Forma3D_PREVIA' if self.preview_meta or measured else 'Forma3D_'+s.tipo); fmt=self.format.get(); errors=[]; done=[]
-        tasks={'SKP moderno':lambda:skp(s,p,root/(name+'.skp')),'SKP legado':lambda:skp(s,p,root/(name+'_legado.skp'),False),'DXF faces':lambda:dxf(s,p,root/(name+'_faces.dxf'),faces=True),'DXF 3D':lambda:dxf(s,p,root/(name+'_3D.dxf')),'DXF 2D':lambda:dxf(s,p,root/(name+'_2D.dxf'),True),'STL':lambda:stl(p,root/(name+'.stl')),'PDF vistas':lambda:pdf(s,p,root/(name+'.pdf'),name),'CSV peças':lambda:cutlist(p,root/(name+'_pecas.csv'))}
-        if s.tipo=='personalizado' and any(x.shape=='cylinder' for x in p):
+        spec,parts=self.spec,self.parts
+        root=Path(folder)
+        base='Forma3D_PREVIA' if self.preview_meta or measured else 'Forma3D_'+spec.tipo
+        fmt=self.format.get()
+        tasks={
+            'SKP moderno': ('.skp',lambda path:skp(spec,parts,path)),
+            'SKP legado': ('_legado.skp',lambda path:skp(spec,parts,path,False)),
+            'DXF faces': ('_faces.dxf',lambda path:dxf(spec,parts,path,faces=True)),
+            'DXF 3D': ('_3D.dxf',lambda path:dxf(spec,parts,path)),
+            'DXF 2D': ('_2D.dxf',lambda path:dxf(spec,parts,path,True)),
+            'STL': ('.stl',lambda path:stl(parts,path)),
+            'PDF vistas': ('.pdf',lambda path:pdf(spec,parts,path,path.stem)),
+            'CSV peças': ('_pecas.csv',lambda path:cutlist(parts,path)),
+        }
+        all_suffixes=[suffix for suffix,_ in tasks.values()]
+        if spec.tipo=='personalizado' and any(part.shape=='cylinder' for part in parts):
             if fmt=='DXF 2D': return self.error('DXF 2D de cilindros ainda não suportado. Use DXF faces ou PDF vistas.')
             tasks.pop('DXF 2D')
-        if any(x.shape=='profile' for x in p):
+        if any(part.shape=='profile' for part in parts):
             if fmt=='CSV peças': return self.error('O CSV não representa recortes de contorno. Use DXF 2D ou SKP.')
             tasks.pop('CSV peças')
+        if fmt!='Pacote completo' and fmt not in tasks:
+            return self.error('Selecione um formato disponível para este modelo.')
         selected=[k for k in tasks if k!='SKP legado'] if fmt=='Pacote completo' else [fmt]
+        try: stem=free_stem(root,base,all_suffixes)
+        except OSError as exc: return self.error(exc)
+        done=[];errors=[]
         for k in selected:
-            try:tasks[k]();done.append(k)
-            except Exception as e:errors.append(f'{k}: {e}')
-        self.status.set('Exportação: '+(', '.join(done) or 'nenhum arquivo')); messagebox.showinfo('Exportação','Gerados: '+(', '.join(done) or 'nenhum')+'\n'+('\nFalhas: '+'\n'.join(errors) if errors else '')+'\nPasta: '+folder)
+            suffix,writer=tasks[k]
+            target=root/(stem+suffix)
+            try: write_new_file(target,writer); done.append(target.name)
+            except FileExistsError: errors.append(f'{k}: {target.name} já existe e foi preservado. Exporte novamente.')
+            except Exception as exc: errors.append(f'{k}: {exc}')
+        if not done:
+            return self.error('Nenhum arquivo exportado.\n'+'\n'.join(errors))
+        self.status.set(f'Exportação: {len(done)} arquivo(s) salvo(s)')
+        body='Arquivos gerados:\n'+'\n'.join(done)+'\n\nPasta: '+str(root)
+        if errors: body+='\n\nFalhas:\n'+'\n'.join(errors)
+        messagebox.showinfo('Exportação',body)
 if __name__=='__main__': App().mainloop()

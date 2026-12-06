@@ -76,3 +76,26 @@ class ExportLayoutTest(unittest.TestCase):
         self.assertTrue(app.progress_bar.winfo_ismapped())
         self.assertTrue(app.activity_bar.winfo_ismapped())
         app.progress_finish('success')
+
+    def test_repeated_ui_export_preserves_old_skp_and_names_second_file(self):
+        app=App(); self.addCleanup(app.destroy)
+        app.spec=Spec()
+        app.parts=build(app.spec)
+        app.preview_meta={'fields':{},'missing':[]}
+        with tempfile.TemporaryDirectory() as temp, \
+             patch('app.filedialog.askdirectory',return_value=temp), \
+             patch('app.messagebox.askyesno',return_value=True), \
+             patch('app.messagebox.showinfo') as info, \
+             patch('app.messagebox.showerror') as error:
+            root=Path(temp)
+            app.export()
+            first=root/'Forma3D_PREVIA.skp'
+            original=first.read_bytes()
+            app.export()
+            second=root/'Forma3D_PREVIA_02.skp'
+            self.assertEqual(first.read_bytes(),original)
+            parsed=SkpFile.open(second).parse()
+            self.assertEqual(len(parsed.root.instances),len(app.parts))
+            self.assertIn(second.name,info.call_args.args[1])
+            self.assertNotIn(first.name,info.call_args.args[1])
+            error.assert_not_called()
