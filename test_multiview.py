@@ -60,3 +60,43 @@ class MultiView(TestCase):
         with patch('vision.offline_ocr',return_value=''),patch('vision._chat',side_effect=[a,model(1020),model(1000)]):
             res=analyze(im,'','',user_dimensions={'largura_mm':1000})
         self.assertEqual(res['overall_mm'][0],1000)
+
+    def test_tres_vistas_corrobora_proporcoes_sem_inventar_precisao(self):
+        front=observation('front',[100,250,900,650])
+        side=observation('side',[200,200,600,700])
+        top=observation('top',[100,300,900,620])
+        n,t,note,bad=fuse([(x,(1000,1000)) for x in (front,side,top)],{},{},set(),
+                          {'largura_mm':1000})
+        self.assertEqual(n,{'largura_mm':1000,'altura_mm':500,'profundidade_mm':400})
+        self.assertEqual(t['profundidade_mm'],'estimada pela imagem')
+        self.assertFalse(bad)
+        self.assertTrue(any('2 (lateral)' in warning and '3 (superior)' in warning for warning in note))
+
+    def test_uma_vista_nao_pode_contornar_uma_cota_compartilhada_conflitante(self):
+        front=observation('front',[100,250,900,650])
+        side=observation('side',[200,200,600,700],altura_mm=750)
+        n,t,note,bad=fuse([(x,(1000,1000)) for x in (front,side)],{},{},set(),
+                          {'largura_mm':1000,'altura_mm':500})
+        self.assertEqual(n,{'largura_mm':1000,'altura_mm':500})
+        self.assertEqual(t['altura_mm'],'informada')
+        self.assertTrue(any('2 (lateral): escala incompatível' in warning for warning in note))
+        self.assertNotIn('altura_mm',bad)
+
+    def test_triangulo_divergente_nao_aceita_apenas_primeira_estimativa(self):
+        front=observation('front',[100,250,900,650])
+        side=observation('side',[200,200,680,600])
+        top=observation('top',[100,300,900,620])
+        n,_,warn,bad=fuse([(x,(1000,1000)) for x in (front,side,top)],{},{},set(),
+                         {'largura_mm':1000})
+        self.assertEqual(n,{'largura_mm':1000})
+        self.assertEqual(bad,{'altura_mm','profundidade_mm'})
+        self.assertEqual(sum('informe só esta cota' in x for x in warn),2)
+
+    def test_vista_distorcida_nao_altera_cotas_validas(self):
+        front=observation('front',[100,100,900,850])
+        n,t,note,bad=fuse([(front,(1000,1000))],
+                          {'largura_mm':1000,'altura_mm':500},{},set())
+        self.assertEqual(n,{'largura_mm':1000,'altura_mm':500})
+        self.assertIn('escala incompatível',note[0])
+        self.assertEqual(t,{'largura_mm':'lida','altura_mm':'lida'})
+        self.assertFalse(bad)
