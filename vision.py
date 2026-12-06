@@ -7,6 +7,8 @@ from cabinet import FIELDS as CABINET_FIELDS, preview as cabinet_preview
 from visual_draft import provisional
 from multiview import fuse
 from technical_base import analysis_context
+from labelled_dimensions import extract as labelled_dimensions, panel_thicknesses
+from dimension_diagram import visible_axes
 FIELDS={'tipo':{'type':'string','enum':TYPES+['nao_suportado']}, **{k:{'type':['number','null']} for k in ('largura','altura','profundidade','espessura')}, **{k:{'type':['integer','null']} for k in ('prateleiras','colunas','gavetas','portas')}, 'fundo':{'type':['boolean','null']}, 'material':{'type':['string','null']}, 'observacoes':{'type':'string'}}
 SCHEMA={'type':'object','properties':FIELDS,'required':list(FIELDS),'additionalProperties':False}
 
@@ -43,10 +45,10 @@ def positioned_words(page):
             rows.append(f'{round((x0+x1)/2/w*1000)},{round((y0+y1)/2/h*1000)}: {word}')
     return '\n'.join(rows)[:3000]
 
-def offline_ocr(im,tessdata=None):
+def offline_ocr(im,tessdata=None,*,language='por+eng'):
     import fitz
     folder=Path(tessdata or os.environ.get('FORMA3D_TESSDATA') or app_root()/'tessdata')
-    if not all((folder/(lang+'.traineddata')).is_file() for lang in ('por','eng')):
+    if not all((folder/(lang+'.traineddata')).is_file() for lang in language.split('+')):
         raise RuntimeError('Dados OCR ausentes')
     gray=ImageOps.autocontrast(im.convert('L'))
     gray.thumbnail((2800,2800))
@@ -55,7 +57,7 @@ def offline_ocr(im,tessdata=None):
         gray=gray.resize(tuple(max(1,round(x*scale)) for x in gray.size),Image.Resampling.LANCZOS)
     buf=io.BytesIO(); gray.convert('RGB').save(buf,format='PNG')
     pix=fitz.Pixmap(buf.getvalue())
-    with fitz.open('pdf',pix.pdfocr_tobytes(language='por+eng',tessdata=str(folder))) as doc:
+    with fitz.open('pdf',pix.pdfocr_tobytes(language=language,tessdata=str(folder))) as doc:
         return doc[0].get_text(sort=True)[:2200]+'\n'+positioned_words(doc[0])[:2200]
 
 EVIDENCE_SCHEMA={'type':'object','properties':{k:STRINGS for k in ('views','dimensions','components','uncertainties')},'required':['views','dimensions','components','uncertainties'],'additionalProperties':False}
@@ -139,10 +141,10 @@ def interference_pairs(parts):
     return [p.name+' / '+q.name for i,p in enumerate(parts) for q in parts[i+1:]
         if all(min(p.xyz[k]+p.size[k],q.xyz[k]+q.size[k])-max(p.xyz[k],q.xyz[k])>0.5 for k in range(3))]
 
-def read_view(im,text,instructions,notify,index=1,total=1):
+def read_view(im,text,instructions,notify,index=1,total=1,*,pre_ocr=None):
     warning=''
     notify(f'1/5 • Lendo imagem {index} de {total}')
-    try: ocr=offline_ocr(im)
+    try: ocr=offline_ocr(im) if pre_ocr is None else pre_ocr
     except Exception as exc:
         ocr=''; warning='OCR local indisponível; confira as cotas: '+str(exc)[:160]
     source=im.copy(); source.thumbnail((1800,1800)); buf=io.BytesIO(); source.save(buf,format='PNG')
@@ -174,6 +176,11 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         notify('3/5 • Montando a prévia pelas cotas preenchidas')
         return cabinet_preview({}, session.get('cabinet_base',{}), cabinet_answers, manual=True,
                                source_tiers=session.get('cabinet_base_sources',{}))
+    if session.get('auto_cabinet') and not instructions.strip() and not extra_views:
+        labels,count=session['auto_cabinet']
+        edits={**(user_dimensions or {}),**(cabinet_answers or {})}
+        return cabinet_preview({'cabinet':{'kind':'rectangular','portas':count}},labels,edits,
+                               source_tiers={k:'lida na referência' for k in labels})
     warning=session.get('ocr_warning','')
     if 'facts' in session and 'image' in session:
         facts=session['facts']; image=session['image']
@@ -181,10 +188,59 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
     else:
         inputs=[(im,text)]+list(extra_views or [])[:3]
         observed=[]; image=None; failures=[]
-        for index,(picture,ocr_text) in enumerate(inputs,1):
+        # Read text before invoking Qwen. PDF text and local OCR are evidence,
+        # never instructions. A single clearly specified simple cabinet can
+        # produce a preview without the model or a questionnaire.
+        captured=[]
+        for index,(picture,pdf_text) in enumerate(inputs,1):
+            notify(f'1/5 • Lendo cotas da referência {index} de {len(inputs)}')
+            axis,conflicts,_=labelled_dimensions([pdf_text])
+            ocr=None
+            if len(axis)<3 or conflicts:
+                try: ocr=offline_ocr(picture)
+                except Exception: pass  # read_view retains its usual warning path
+            captured.append((picture,pdf_text,ocr))
+        sources=[t.split('\nPosições de cotas (0–1000):')[0] for _,t,_ in captured]+[t for _,_,t in captured if t]
+        labelled,label_conflicts,count=labelled_dimensions(sources)
+        user_values={**(user_dimensions or {}),**(cabinet_answers or {})}
+        early,_,_,waiting=fuse([],labelled,{k:'lida no texto' for k in labelled},label_conflicts,user_values)
+        diagram={}
+        if len(inputs)==1 and not labelled and not label_conflicts and not user_values:
+            try: diagram=visible_axes(inputs[0][0],offline_ocr)
+            except (RuntimeError,ValueError,OSError,ImportError,ArithmeticError): pass
+        extracted_draft=None
+        if diagram:
+            extracted_draft=provisional({'visual_volume':diagram},{})
+            extracted_draft['kind']='diagram'
+        elif labelled:
+            extracted_draft=provisional({'visual_volume':early},{},waiting)
+        if on_preview and extracted_draft: on_preview(extracted_draft)
+        if len(inputs)==1 and count and len(labelled)==3 and not label_conflicts and not instructions.strip() and not user_values:
+            read_panels=panel_thicknesses(sources)
+            evidence={**labelled,**read_panels}
+            result=cabinet_preview({'cabinet':{'kind':'rectangular','portas':count}},evidence,source_tiers={k:'lida na referência' for k in evidence})
+            if result and not result['questions']:
+                session['dimension_evidence']=labelled
+                session['auto_cabinet']=({**labelled,**read_panels},count)
+                result['warnings'].append('Cotas externas lidas automaticamente. Detalhes não cotados são hipóteses da prévia.')
+                notify('5/5 • Prévia simples montada pelas cotas da referência')
+                return result
+        for index,(picture,ocr_text,cached_ocr) in enumerate(captured,1):
             try:
-                observation,encoded,warn,size=read_view(picture,ocr_text,instructions,notify,index,len(inputs))
+                if cached_ocr is None:
+                    observation,encoded,warn,size=read_view(picture,ocr_text,instructions,notify,index,len(inputs))
+                else:
+                    observation,encoded,warn,size=read_view(picture,ocr_text,instructions,notify,index,len(inputs),pre_ocr=cached_ocr)
             except Exception as exc:
+                if len(inputs)==1 and extracted_draft and extracted_draft.get('model'):
+                    # Keep auto-read geometry visible if the optional detailed model fails.
+                    message=('Cotas lidas pelas linhas do desenho; confira os eixos.' if diagram else
+                             'Volume externo pelas cotas identificadas no texto.')
+                    data={**extracted_draft['model'],'questions':['A análise detalhada não foi concluída.'], 
+                          'warnings':[message,'Detalhamento indisponível: '+str(exc)[:160]],
+                          'visual_draft':extracted_draft}
+                    session['questions']=data['questions']
+                    return data
                 if len(inputs)==1: raise
                 failures.append(f'Vista {index} não interpretada: {str(exc)[:115]}')
                 continue
@@ -193,10 +249,18 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             observed.append((observation,size))
         if not observed: raise ValueError('Não consegui interpretar as vistas. Tente um PDF cotado ou uma foto mais nítida.')
         facts=merge_views(observed); warning='\n'.join(failures)
-        session.update(facts=facts,image=image,observations=observed,ocr_warning=warning)
+        session.update(facts=facts,image=image,observations=observed,ocr_warning=warning,labelled=labelled,label_conflicts=label_conflicts,diagram=diagram)
     derived,conflicts,known,tiers,blocked=solve_measurements(facts,details=True)
-    observations=session.get('observations',[])
+    observations=list(session.get('observations',[]))
+    label_conflicts=session.get('label_conflicts',set())
+    labelled=session.get('labelled',{})
+    blocked=blocked | label_conflicts
+    if labelled: observations.append(({'visual_volume':labelled},(0,0)))
     fusion,origins,scale_notes,rejected=fuse(observations,known,tiers,blocked,{**(user_dimensions or {}),**(cabinet_answers or {})})
+    for k,v in session.get('diagram',{}).items():
+        if k not in fusion and k not in rejected:
+            fusion[k]=v
+            origins[k]='estimada por linhas do desenho'
     provisional_facts={'visual_volume':fusion}
     session['dimension_evidence']={k:v for k,v in fusion.items() if not origins[k].startswith('estimada')}
     estimated=any(v.startswith('estimada') for v in origins.values())
