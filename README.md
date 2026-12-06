@@ -19,3 +19,8 @@ Espessura da base: 25 mm
 ```
 A prévia gera tampo, pedestal e base circular separados. Não calcula fixações
 ou estabilidade. Pedestal cônico, tampos ovais ou formas livres não usam esse atalho.
+
+Se as cotas não estiverem legíveis na imagem, abra **Mesa redonda por medidas**
+na tela inicial. Preencha as seis cotas para gerar, salvar e reabrir a prévia
+sem IA. Além do SKP e do PDF, a prévia pode ser exportada como DXF de revisão
+em milímetros, com um grupo de faces por peça (não é um DWG nem lista de corte).

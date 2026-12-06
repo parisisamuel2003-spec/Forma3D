@@ -170,14 +170,17 @@ def dxf(s,parts,path,flat=False,faces=False):
     import ezdxf
     doc=ezdxf.new('R2010'); doc.units=4; m=doc.modelspace()
     for name in ('Estrutura','Portas','Gavetas','Cotas'): doc.layers.new(name)
-    for p in parts:
+    for index,p in enumerate(parts,1):
         layer='Portas' if p.name.startswith('Porta') else 'Gavetas' if p.name.startswith('Gaveta') else 'Estrutura'
         if not flat:
             if faces:
+                entities=[]
                 for q in p.faces:
-                    if len(q)==4: m.add_3dface([p.points[i] for i in q],dxfattribs={'layer':layer})
+                    if len(q)==4: entities.append(m.add_3dface([p.points[i] for i in q],dxfattribs={'layer':layer}))
                     else:
-                        for j in range(1,len(q)-1): m.add_3dface([p.points[i] for i in (q[0],q[j],q[j+1])],dxfattribs={'layer':layer})
+                        for j in range(1,len(q)-1):
+                            entities.append(m.add_3dface([p.points[i] for i in (q[0],q[j],q[j+1])],dxfattribs={'layer':layer}))
+                doc.groups.new(f'FORMA3D_P{index:04d}',description=p.name).set_data(entities)
             else:
                 mesh=m.add_mesh(dxfattribs={'layer':layer}); mesh.vertices=p.points; mesh.faces=p.faces
         else:

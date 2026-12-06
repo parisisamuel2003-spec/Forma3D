@@ -11,6 +11,7 @@ from runtime import needs_setup
 from drawing import shapes,fit,pdf
 from visual_draft import provisional
 from part_recovery import answer_updates
+from round_table import MANUAL_FIELDS as TABLE_FIELDS, manual_round_table
 
 
 class ScrollFrame(ttk.Frame):
@@ -47,10 +48,11 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.6.6').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.7').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
+        ttk.Button(header,text='Mesa redonda por medidas',command=self.open_round_table).pack(side='left',padx=(16,0))
         self.status=tk.StringVar(value='Comece importando uma imagem ou PDF do móvel')
         ttk.Label(self,textvariable=self.status,style='Status.TLabel',padding=(10,6)).pack(fill='x',padx=18,pady=(0,6))
         self.export_panel=ttk.Frame(self,padding=(4,6,4,8))
@@ -109,6 +111,47 @@ class App(tk.Tk):
         ttk.Label(self.progress_panel,textvariable=self.progress_detail,wraplength=680).pack(anchor='w',pady=(5,0))
         self.progress_started=None; self.progress_timer=None; self.ai_session={}
         for v in [*self.vars.values(),self.fundo]: v.trace_add('write',self.changed)
+    def open_round_table(self):
+        if self.busy: return self.error('Aguarde a análise atual antes de gerar outro modelo.')
+        existing=getattr(self,'round_window',None)
+        if existing is not None and existing.winfo_exists():
+            existing.lift(); return
+        dialog=tk.Toplevel(self); self.round_window=dialog
+        dialog.title('Mesa redonda por medidas')
+        dialog.transient(self); dialog.resizable(False,False)
+        form=ttk.Frame(dialog,padding=14); form.pack(fill='both',expand=True)
+        ttk.Label(form,text='Mesa com pedestal central',style='Section.TLabel').grid(row=0,column=0,columnspan=2,sticky='w')
+        ttk.Label(form,text='Digite as seis cotas. Sem unidade, o valor é em mm.').grid(row=1,column=0,columnspan=2,sticky='w',pady=(2,8))
+        self.round_fields={}; first=None
+        previous=getattr(self,'round_values',{})
+        for i,(key,label) in enumerate(TABLE_FIELDS.items(),2):
+            ttk.Label(form,text=label).grid(row=i,column=0,padx=(0,12),pady=2,sticky='w')
+            value=tk.StringVar(value=previous.get(key,'')); self.round_fields[key]=value
+            entry=ttk.Entry(form,textvariable=value,width=16)
+            entry.grid(row=i,column=1,sticky='ew')
+            if first is None: first=entry
+        error=tk.StringVar()
+        ttk.Label(form,textvariable=error,wraplength=330,foreground='#9b341d').grid(row=8,column=0,columnspan=2,sticky='w',pady=(4,0))
+        def generate():
+            if self.busy:
+                error.set('Aguarde a análise anterior.'); return
+            entered={k:v.get() for k,v in self.round_fields.items()}
+            try: model=manual_round_table(entered)
+            except ValueError as e:
+                error.set(str(e)); return
+            self.round_values=entered
+            self.analysis_revision+=1
+            self.ai_session={}
+            self.progress_begin(False)
+            self.ai_result(model,self.analysis_revision,{})
+            dialog.destroy()
+        self.round_submit=ttk.Button(form,text='Gerar prévia',command=generate,style='Accent.TButton')
+        self.round_submit.grid(row=9,column=0,sticky='w',pady=(8,0))
+        ttk.Button(form,text='Cancelar',command=dialog.destroy).grid(row=9,column=1,sticky='e',pady=(8,0))
+        dialog.bind('<Escape>',lambda e:dialog.destroy())
+        dialog.bind('<Return>',lambda e:generate())
+        first.focus_set()
+
     def open_technical_library(self):
         from technical_ui import show_technical_library
         show_technical_library(self)
@@ -443,10 +486,14 @@ class App(tk.Tk):
         if self.last:self.yaw+=(e.x-self.last[0])*.012; self.pitch=max(-1.5,min(1.5,self.pitch+(e.y-self.last[1])*.008));self.last=(e.x,e.y);self.render()
     def view(self,y,p):self.yaw=y;self.pitch=p;self.render()
     def save_project(self):
-        if self.visual_draft: return self.error('Finalize as cotas e peças antes de salvar como projeto. Esta prévia é só visual.')
+        measured=bool(self.visual_draft and self.visual_draft.get('kind')=='measured_parts')
+        if self.visual_draft and not measured: return self.error('Finalize as cotas e peças antes de salvar como projeto. Esta prévia é só visual.')
         try:
             s=self.spec if self.spec is not None else self.read_spec(); data=geometry_json(s,self.parts) if s.tipo=='personalizado' else asdict(s); f=filedialog.asksaveasfilename(defaultextension='.json',filetypes=[('Projeto Forma3D','*.json')])
             if self.preview_meta: data['cabinet_preview']=self.preview_meta
+            if measured:
+                data['review_only']=True
+                data['warnings']=self.visual_draft.get('model',{}).get('warnings',[])
             if f: Path(f).write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf8');self.status.set('Projeto salvo')
         except Exception as e:self.error(e)
     def open_project(self):
@@ -459,9 +506,12 @@ class App(tk.Tk):
                 if questions: raise ValueError('Projeto incompleto.')
                 self.analysis_revision+=1; self.ai_session={}; self.visual_draft=None; self.clear_questions()
                 self.preview_meta=data.get('cabinet_preview') if isinstance(data.get('cabinet_preview'),dict) else None
+                review_only=data.get('review_only') is True
+                if review_only:
+                    self.visual_draft={'kind':'measured_parts','model':data}
                 self.spec=spec;self.parts=parts;self.confirm.set(False);self.render()
                 if self.preview_meta: self.show_cabinet(self.preview_meta,manual=True)
-                self.note('PRÉVIA • não usar para fabricação.' if self.preview_meta else 'Projeto de peças individuais aberto.');return
+                self.note(('PRÉVIA • não usar para fabricação.\n'+'\n'.join(warnings)) if self.preview_meta or review_only else 'Projeto de peças individuais aberto.');return
             s=Spec(**data);s.validate()
             for k,v in self.vars.items():v.set(str(getattr(s,k)))
             self.fundo.set(s.fundo);self.generate();self.confirm.set(False)
@@ -471,8 +521,8 @@ class App(tk.Tk):
         measured=bool(self.visual_draft and self.visual_draft.get('kind')=='measured_parts')
         if self.visual_draft and not measured: return self.error('A prévia parcial não pode ser exportada como modelo técnico.')
         if self.preview_meta or measured:
-            if self.format.get() not in ('SKP moderno','SKP legado','PDF vistas'):
-                return self.error('Prévia: exporte apenas SKP ou PDF para revisão. Não é uma lista de fabricação.')
+            if self.format.get() not in ('SKP moderno','SKP legado','PDF vistas','DXF faces'):
+                return self.error('Prévia: exporte apenas SKP, DXF faces ou PDF para revisão. Não é uma lista de fabricação.')
             pending=bool(self.preview_meta and self.preview_meta.get('back_status')=='pending')
             notice='O painel traseiro ainda não foi confirmado e não aparece no arquivo.\n\n' if pending else ''
             if not messagebox.askyesno('Exportar prévia',notice+'O arquivo é apenas para conferência visual, não para fabricação. Exportar a prévia?'): return

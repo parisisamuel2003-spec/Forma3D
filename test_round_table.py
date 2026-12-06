@@ -9,7 +9,7 @@ from PIL import Image
 from openskp import SkpFile
 
 from engine import dxf, parse_geometry, skp
-from round_table import round_pedestal
+from round_table import round_pedestal, manual_round_table
 from vision import analyze, load_reference, interference_pairs, offline_ocr
 
 COTAS = """Mesa redonda com pedestal central
@@ -52,6 +52,10 @@ class CircularPedestal(unittest.TestCase):
             self.assertFalse(document.audit().errors)
             self.assertEqual(document.units,4)
             self.assertGreater(len(document.modelspace().query('3DFACE')),200)
+            self.assertEqual([document.groups.get(f'FORMA3D_P{i:04d}').dxf.description for i in (1,2,3)],
+                             [part.name for part in parts])
+            self.assertEqual(sum(len(list(document.groups.get(f'FORMA3D_P{i:04d}'))) for i in (1,2,3)),
+                             len(document.modelspace().query('3DFACE')))
 
     def test_conflicts_missing_bad_fit_and_other_shapes_never_use_shortcut(self):
         for text in [COTAS+'\\nDiâmetro da base: 90 cm',
@@ -91,3 +95,46 @@ class CircularPedestal(unittest.TestCase):
                      patch('vision._chat',side_effect=AssertionError('O OCR deve bastar')):
                     result=analyze(scan,'','')
                 self.assertEqual(result['overall_mm'],[1100,1100,750])
+
+    def test_manual_accepts_units_and_reports_bad_dimensions(self):
+        fields=dict(top_d='110 cm', height='750', top_t='30 mm', post_d='0,12 m', base_d='70 cm',base_t='25')
+        data=manual_round_table(fields)
+        self.assertEqual(data['overall_mm'],[1100,1100,750])
+        self.assertIn('informadas',' '.join(data['warnings']))
+        self.assertEqual(len(data['pieces']),3)
+        with self.assertRaisesRegex(ValueError,'Diâmetro da base'):
+            manual_round_table({**fields,'base_d':''})
+        with self.assertRaisesRegex(ValueError,'mais largo'):
+            manual_round_table({**fields,'post_d':'90 cm'})
+
+    def test_manual_form_saves_reopens_and_exports_review_dxf(self):
+        import json
+        from app import App
+        app=App(); self.addCleanup(app.destroy)
+        with tempfile.TemporaryDirectory() as name, \
+             patch('vision._chat',side_effect=AssertionError('Não carregar o modelo')), \
+             patch('vision.offline_ocr',side_effect=AssertionError('Não usar OCR no modo manual')), \
+             patch('app.messagebox.showinfo'),patch('app.messagebox.showerror') as errors:
+            path=Path(name)/'mesa.json'
+            app.open_round_table()
+            app.round_submit.invoke()
+            self.assertTrue(app.round_window.winfo_exists())
+            self.assertEqual(app.parts,[])
+            for key,value in dict(top_d='110 cm',height='75 cm',top_t='30',post_d='120',base_d='700',base_t='25').items():
+                app.round_fields[key].set(value)
+            app.round_submit.invoke()
+            self.assertFalse(app.round_window.winfo_exists())
+            self.assertEqual(len(app.parts),3)
+            with patch('app.filedialog.asksaveasfilename',return_value=str(path)):
+                app.save_project()
+            self.assertTrue(json.loads(path.read_text(encoding='utf8'))['review_only'])
+            with patch('app.filedialog.askopenfilename',return_value=str(path)):
+                app.open_project()
+            self.assertEqual(app.visual_draft['kind'],'measured_parts')
+            self.assertEqual(len(app.parts),3)
+            app.format.set('DXF faces')
+            with patch('app.filedialog.askdirectory',return_value=name), \
+                 patch('app.messagebox.askyesno',return_value=True):
+                app.export()
+            errors.assert_not_called()
+            self.assertTrue((Path(name)/'Forma3D_PREVIA_faces.dxf').exists())
