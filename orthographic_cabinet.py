@@ -1,6 +1,7 @@
 """Conservative shortcut for simple orthographic cabinet drawings."""
 import re
 import numpy as np
+from PIL import ImageOps
 from cabinet import input_fields
 from labelled_dimensions import normalized
 
@@ -34,7 +35,7 @@ def _rectangles(ink):
                 continue
             a=ink[top+5:bottom-5,max(0,left-5):left+6].any(axis=1)
             b=ink[top+5:bottom-5,right-6:min(w,right+5)].any(axis=1)
-            if a.mean()>=.93 and b.mean()>=.93:
+            if a.mean()>=.98 and b.mean()>=.98:
                 out.append((left,top,right,bottom))
     return [p for p in out if not any(
         q!=p and q[0]<=p[0] and q[1]<=p[1] and q[2]>=p[2] and q[3]>=p[3] for q in out)]
@@ -109,7 +110,7 @@ def read_orthographic_cabinet(image,ocr,*,read_crop=None):
         # of the outline. Re-read the band without the object or cota rail.
         band=work.crop((max(0,round(fx-w*.19)),round(fy+fh*.12),
                         round(fx-w*.018),round(fb-fh*.12)))
-        local='\n'.join(line for line in read_crop(band).splitlines() if not POSITION.fullmatch(line.strip()))
+        local='\n'.join(line for line in read_crop(ImageOps.expand(band,border=15,fill=255)).splitlines() if not POSITION.fullmatch(line.strip()))
         tokens={m[1]+m[2] for m in WITH_UNIT.finditer(local)}
         if len(tokens)==1:
             try: height=input_fields({'altura_mm':tokens.pop()})['altura_mm']
@@ -128,4 +129,5 @@ def read_orthographic_cabinet(image,ocr,*,read_crop=None):
         try: out.update(input_fields({'chapa_mm':matches.pop()}))
         except (KeyError,ValueError): return None
     return out
+
 

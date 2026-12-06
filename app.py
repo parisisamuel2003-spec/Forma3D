@@ -43,11 +43,11 @@ class ScrollFrame(ttk.Frame):
 
 class App(tk.Tk):
     def __init__(self):
-        super().__init__(); self.title('Forma3D | Studio de mobiliário'); self.geometry('1180x790'); self.minsize(920,680); self.configure(bg='#eef1f5'); self.path=None; self.im=None; self.parts=[]; self.spec=None; self.yaw=.65; self.pitch=.38; self.last=None; self.busy=False; self.reference_revision=0; self.analysis_revision=0
+        super().__init__(); self.title('Forma3D | Studio de mobiliário'); self.geometry(f'{max(920,min(1180,self.winfo_screenwidth()-32))}x{max(680,min(790,self.winfo_screenheight()-96))}'); self.minsize(920,680); self.configure(bg='#eef1f5'); self.path=None; self.im=None; self.parts=[]; self.spec=None; self.yaw=.65; self.pitch=.38; self.last=None; self.busy=False; self.reference_revision=0; self.analysis_revision=0
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.6.3').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.4').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')

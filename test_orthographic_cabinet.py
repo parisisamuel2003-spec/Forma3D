@@ -1,5 +1,6 @@
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 from PIL import Image, ImageDraw, ImageFont
 from orthographic_cabinet import read_orthographic_cabinet
@@ -78,3 +79,13 @@ class OrthographicShortcut(unittest.TestCase):
         self.assertEqual(len(data['pieces']),6)
         self.assertEqual(data['questions'],[])
 
+
+    @unittest.skipUnless(os.environ.get('FORMA3D_ORTHO_OCR'), 'Requer dados OCR reais')
+    def test_windows_reference_ignores_external_dimension_rails(self):
+        with Image.open(Path(__file__).parent / 'test_fixtures' / 'armario-cotado-windows.png') as im, \
+             patch.dict(os.environ, {'FORMA3D_TESSDATA':os.environ['FORMA3D_ORTHO_OCR']}), \
+             patch('vision._chat',side_effect=AssertionError('O desenho de comparação deve usar o caminho rápido')):
+            data=analyze(im,'','')
+        self.assertEqual(data['overall_mm'],[1100,360,600])
+        self.assertEqual(len(data['pieces']),6)
+        self.assertEqual(data['questions'],[])
