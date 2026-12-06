@@ -15,7 +15,8 @@ UNIT=r'(?:mm|cm|m)'
 TRIPLE=rf'{TOKEN}(?:\s*{UNIT})?\s*[x×]\s*{TOKEN}(?:\s*{UNIT})?\s*[x×]\s*{TOKEN}\s*{UNIT}'
 AXIS_CODE={'c':'largura_mm','l':'largura_mm','p':'profundidade_mm','a':'altura_mm'}
 ASSIGNED=re.compile(rf'\b(?:medidas do (?:produto|movel)|dimensoes(?: externas| do produto)?)\s*:\s*(?:(?P<prefix>[clpa]\s*[x×]\s*[clpa]\s*[x×]\s*[clpa])\s*[:=]?\s*|\((?P<pre>[clpa]\s*[x×]\s*[clpa]\s*[x×]\s*[clpa])\)\s*)?(?P<nums>{TRIPLE})(?:\s*\((?P<post>[clpa]\s*[x×]\s*[clpa]\s*[x×]\s*[clpa])\))?')
-OPEN_CABINET=re.compile(r'^(?:armario|balcao)(?: (?:reto|retangular|baixo|aereo|alto))? (?:aberto|sem portas?)\.?r'^(?:[a-z0-9-]+ )?(?:armario|roupeiro|balcao)(?: (?:baixo|aereo|alto))? (?:c/\s*|com )?([0-9]{1,2})\s*(?:portas?|p)(?:\b|$)')
+OPEN_CABINET=re.compile(r'^(?:armario|balcao)(?: (?:reto|retangular|baixo|aereo|alto))? (?:aberto|sem portas?)\.?$')
+CABINET_TITLE=re.compile(r'^(?:[a-z0-9-]+ )?(?:armario|roupeiro|balcao)(?: (?:baixo|aereo|alto))? (?:c/\s*|com )?([0-9]{1,2})\s*(?:portas?|p)(?:\b|$)')
 COMPLEX=re.compile(r'\b(gavetas?|curv[ao]s?|canto|inclinad[ao]s?|chanfrad[ao]s?|recortes?|modulos?|nichos?|armarios|correr|basculante|assimetria|desiguais)\b')
 
 def normalized(text):
