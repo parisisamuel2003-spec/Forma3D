@@ -6,7 +6,7 @@ from dataclasses import asdict
 from PIL import ImageTk
 from engine import Spec, TYPES, build, skp, dxf, stl, cutlist, parse_geometry, geometry_json
 from vision import load_reference, analyze
-from cabinet import FIELDS as CABINET_FIELDS, input_fields
+from cabinet import FIELDS as CABINET_FIELDS, input_fields, collect_replies
 from runtime import needs_setup
 from drawing import shapes,fit,pdf
 
@@ -45,13 +45,13 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.5.7').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.5.8').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
         self.status=tk.StringVar(value='Comece importando uma imagem ou PDF do móvel')
         ttk.Label(self,textvariable=self.status,style='Status.TLabel',padding=(10,6)).pack(fill='x',padx=18,pady=(0,6))
-        main=ttk.Panedwindow(self,orient='horizontal'); main.pack(fill='both',expand=True,padx=18,pady=(0,8)); leftwrap=ttk.Frame(main,padding=5); right=ttk.Frame(main,padding=10); main.add(leftwrap,weight=0); main.add(right,weight=1); scroll=tk.Canvas(leftwrap,width=370,bg='#eef1f5',highlightthickness=0); bar=ttk.Scrollbar(leftwrap,orient='vertical',command=scroll.yview); scroll.configure(yscrollcommand=bar.set); bar.pack(side='right',fill='y'); scroll.pack(side='left',fill='both',expand=True); left=ttk.Frame(scroll,padding=5); win=scroll.create_window(0,0,window=left,anchor='nw'); left.bind('<Configure>',lambda e:scroll.configure(scrollregion=scroll.bbox('all'))); scroll.bind('<Configure>',lambda e:scroll.itemconfigure(win,width=e.width))
+        main=ttk.Panedwindow(self,orient='horizontal'); self.main_panel=main; main.pack(fill='both',expand=True,padx=18,pady=(0,8)); leftwrap=ttk.Frame(main,padding=5); right=ttk.Frame(main,padding=10); main.add(leftwrap,weight=0); main.add(right,weight=1); scroll=tk.Canvas(leftwrap,width=370,bg='#eef1f5',highlightthickness=0); bar=ttk.Scrollbar(leftwrap,orient='vertical',command=scroll.yview); scroll.configure(yscrollcommand=bar.set); bar.pack(side='right',fill='y'); scroll.pack(side='left',fill='both',expand=True); left=ttk.Frame(scroll,padding=5); win=scroll.create_window(0,0,window=left,anchor='nw'); left.bind('<Configure>',lambda e:scroll.configure(scrollregion=scroll.bbox('all'))); scroll.bind('<Configure>',lambda e:scroll.itemconfigure(win,width=e.width))
         ttk.Label(left,text='01  Importe a referência',style='Section.TLabel').pack(anchor='w'); self.ref=tk.Canvas(left,width=320,height=112,bg='white',highlightthickness=0); self.ref.pack(fill='x',pady=5); self.ref.create_text(160,56,text='Nenhuma imagem selecionada',fill='#607085')
         r=ttk.Frame(left); r.pack(fill='x'); ttk.Button(r,text='Importar imagem ou PDF',command=self.select).pack(side='left'); self.page=tk.StringVar(value='1'); ttk.Label(r,text='Pág.').pack(side='left',padx=(8,3)); ttk.Entry(r,textvariable=self.page,width=4).pack(side='left'); ttk.Button(r,text='Ver página',command=self.refresh_reference).pack(side='left',padx=3)
         views=ttk.Frame(left); views.pack(fill='x',pady=(3,2))
@@ -120,10 +120,10 @@ class App(tk.Tk):
 
     def progress_begin(self,setup):
         self.progress_started=time.monotonic()
-        self.progress_panel.pack(fill='x')
+        self.progress_panel.pack(fill='x',before=self.main_panel)
         self.progress_bar['value']=0
-        self.progress_title.set('Preparação da IA local')
-        self.progress_detail.set('Preparação inicial do motor e modelo.' if setup else 'Preparando o desenho para análise.')
+        self.progress_title.set('Análise local em andamento')
+        self.progress_detail.set('Preparação inicial do motor e modelo.' if setup else 'Processando as informações já disponíveis.')
         self.activity_bar.start(35)
         self.progress_tick()
     def progress_tick(self):
@@ -196,13 +196,22 @@ class App(tk.Tk):
     def error(self,e): self.status.set('Não concluído'); messagebox.showerror('Forma3D',str(e))
     def clear_questions(self):
         for child in self.questions_panel.winfo_children(): child.destroy()
+        self.resume_btn=None; self.preview_btn=None
         self.answers={}; self.cabinet_inputs={}; self.cabinet_mode=False
     def quick_cabinet(self):
         if self.busy: return
-        fields=(self.preview_meta or {}).get('fields', {})
+        preview=self.preview_meta or {}
+        fields={k:v for k,v in preview.get('fields',{}).items() if preview.get('sources',{}).get(k)!='estimada'}
+        fields={**self.ai_session.get('dimension_evidence',{}),**fields,**self.ai_session.get('cabinet_answers',{})}
+        try:
+            values=input_fields({k:v.get() for k,v in self.user_dimensions.items()})
+            values.update(collect_replies({q:v.get() for q,v in self.answers.items()})[0])
+        except ValueError as exc: return self.error(exc)
+        fields.update(values)
         missing=[k for k in ('largura_mm','altura_mm','profundidade_mm') if k not in fields]
         self.show_cabinet({'fields':fields,'sources':(self.preview_meta or {}).get('sources',{}),'missing':missing},manual=True)
-        self.status.set('Informe largura, altura e profundidade em mm. Não precisa rodar a IA.')
+        self.ai_session['manual_fields']=fields
+        self.status.set('Confira ou complete as cotas e gere a prévia sem rodar a IA.')
     def show_cabinet(self,meta,manual=False):
         self.clear_questions(); self.cabinet_mode=manual
         ttk.Label(self.questions_panel,text='Cotas da prévia • mm   |   em branco = manter valor ou estimar quando possível').grid(row=0,column=0,columnspan=4,sticky='w',pady=(0,4))
@@ -218,11 +227,12 @@ class App(tk.Tk):
             entry=ttk.Entry(self.questions_panel,textvariable=var,width=8)
             entry.grid(row=row,column=col+1,sticky='w',padx=(0,8),pady=2)
             if missing and key==missing[0]: entry.focus_set()
-        ttk.Button(self.questions_panel,text='Gerar prévia' if missing else 'Aplicar cotas na prévia',command=self.run_ai,style='Accent.TButton').grid(row=5,column=0,columnspan=2,sticky='w',pady=(4,0))
+        self.resume_btn=ttk.Button(self.questions_panel,text='Gerar prévia' if missing or manual else 'Aplicar cotas na prévia',command=self.run_ai,style='Accent.TButton'); self.resume_btn.grid(row=5,column=0,columnspan=2,sticky='w',pady=(4,0))
     def show_questions(self,questions):
+        prior=self.ai_session.get('reply_fields',{})
         self.clear_questions()
         ttk.Label(self.questions_panel,text='Faltam informações',style='Section.TLabel').pack(anchor='w')
-        ttk.Label(self.questions_panel,text='Preencha o que souber e continue sem reler as imagens.').pack(anchor='w',pady=(0,4))
+        ttk.Label(self.questions_panel,text='Responda abaixo. Medidas sem unidade são em mm (ex.: 15 ou 1,5 cm).').pack(anchor='w',pady=(0,4))
         unique=list(dict.fromkeys(questions))
         area=ScrollFrame(self.questions_panel,height=min(136,max(38,len(unique)*36)))
         area.pack(fill='x')
@@ -232,52 +242,61 @@ class App(tk.Tk):
             line.columnconfigure(0,weight=3); line.columnconfigure(1,weight=2)
             label=ttk.Label(line,text=question,wraplength=270)
             label.grid(row=0,column=0,sticky='w',padx=(0,7))
-            value=tk.StringVar(); self.answers[question]=value
+            value=tk.StringVar(value=prior.get(question,'')); self.answers[question]=value
             entry=ttk.Entry(line,textvariable=value,width=14)
             if first_entry is None: first_entry=entry
             entry.grid(row=0,column=1,sticky='ew')
             entry.bind('<FocusIn>',lambda e,w=line:area.reveal(w))
             for widget in (line,label,entry): area.bind_wheel(widget)
-        ttk.Button(self.questions_panel,text='Continuar com as respostas',command=self.run_ai,style='Accent.TButton').pack(anchor='w',pady=(4,0))
+        actions=ttk.Frame(self.questions_panel); actions.pack(fill='x',pady=(4,0))
+        self.resume_btn=ttk.Button(actions,text='Continuar com as respostas',command=self.run_ai,style='Accent.TButton')
+        self.resume_btn.pack(side='left')
+        self.preview_btn=ttk.Button(actions,text='Prévia de armário sem IA',command=self.quick_cabinet)
+        self.preview_btn.pack(side='left',padx=(7,0))
         if first_entry is not None: first_entry.focus_set()
     def run_ai(self):
         if self.busy:return
         try: new_values=input_fields({k:v.get() for k,v in self.cabinet_inputs.items()})
         except ValueError as e: return self.error(e)
-        axis_labels={CABINET_FIELDS[k]:k for k in ('largura_mm','altura_mm','profundidade_mm')}
-        axis_replies={axis_labels[q]:v.get() for q,v in self.answers.items() if q in axis_labels and v.get().strip()}
-        try: new_values.update(input_fields(axis_replies))
-        except ValueError as e: return self.error(e)
-        reply=[f'{q}: {v.get().strip()}' for q,v in self.answers.items() if q not in axis_labels and v.get().strip()]
-        if (self.cabinet_inputs or self.answers or self.ai_session.get('questions')) and not (new_values or reply):
-            return self.error('Preencha ao menos uma resposta antes de continuar. A análise anterior foi preservada.')
-        try: user_dimensions=input_fields({k:v.get() for k,v in self.user_dimensions.items()})
+        raw={q:v.get().strip() for q,v in self.answers.items() if v.get().strip()}
+        try:
+            user_dimensions=input_fields({k:v.get() for k,v in self.user_dimensions.items()})
+            parsed,reply=collect_replies(raw)
+            new_values.update(parsed)
         except ValueError as e: return self.error(e)
         manual=self.cabinet_mode
         if self.im is None and not manual:return self.error('Selecione uma imagem ou PDF primeiro.')
-        if manual and not self.ai_session.get('facts') and not (self.preview_meta or {}).get('fields'):
+        if manual:
+            new_values={**self.ai_session.get('manual_fields',{}),**user_dimensions,**new_values}
             if any(k not in new_values for k in ('largura_mm','altura_mm','profundidade_mm')):
-                return self.error('Para a prévia manual, preencha largura, altura e profundidade total em mm.')
+                return self.error('Para a prévia de armário, informe largura, altura e profundidade total.')
+        elif (self.cabinet_inputs or self.answers or self.ai_session.get('questions')) and not (new_values or reply or user_dimensions):
+            return self.error('Preencha ao menos uma resposta ou cota antes de continuar. A análise anterior foi preservada.')
         setup=not(manual or self.cabinet_inputs) and needs_setup()
         if setup and not messagebox.askyesno('Preparação inicial','O Forma3D precisa baixar o motor e o modelo de IA uma única vez (vários GB). Reserve espaço livre e mantenha a internet ligada. Depois disso, a análise funciona offline e as referências ficam neste computador. Iniciar preparação?'): return
         im=self.im.copy() if self.im is not None else None
         text=getattr(self,'text',''); ins=self.instructions.get('1.0','end').strip()
-        if reply: ins+='\nRespostas confirmadas:\n'+'\n'.join(reply)
         session=dict(self.ai_session)
         if manual and self.preview_meta and not session.get('facts'):
             session['cabinet_base']={k:v for k,v in self.preview_meta.get('fields',{}).items() if self.preview_meta.get('sources',{}).get(k)!='estimada'}
             session['cabinet_base_sources']=self.preview_meta.get('sources',{})
-        if reply: session['resolved_text']=(session.get('resolved_text','')+'\n'+'\n'.join(reply))[-1800:]
+        session['reply_fields']={**session.get('reply_fields',{}),**raw}
+        saved=dict(session.get('normalized_replies',{}))
+        saved.update(zip(raw,reply))
+        session['normalized_replies']=saved
+        if saved: ins+='\nRespostas confirmadas:\n'+'\n'.join(saved.values())[-3000:]
         values={**session.get('cabinet_answers',{}),**new_values}; session['cabinet_answers']=values
-        if not reply and session.get('resolved_text'): ins+='\nRespostas anteriores:\n'+session['resolved_text']
         refs=[(pic.copy(),txt) for pic,txt in self.extra_views]
-        revision=self.analysis_revision; self.busy=True; self.ai_btn.state(['disabled']); self.status.set('Processando localmente'); self.progress_begin(setup)
+        revision=self.analysis_revision; self.busy=True; self.set_analysis_buttons(True); self.status.set('Processando localmente'); self.progress_begin(setup)
         def job():
             try: data=analyze(im,text,ins,progress=lambda msg:self.after(0,lambda m=msg:self.progress_stage(m,revision)),session=session,cabinet_answers=values,manual_cabinet=manual,extra_views=refs,user_dimensions=user_dimensions,on_preview=lambda draft:self.after(0,lambda d=draft:self.show_visual_draft(d,revision))); self.after(0,lambda:self.ai_result(data,revision,session,manual))
             except Exception as e: msg=str(e); self.after(0,lambda:self.ai_error(msg,revision))
         threading.Thread(target=job,daemon=True).start()
+    def set_analysis_buttons(self, busy):
+        for button in (self.ai_btn,getattr(self,'resume_btn',None),getattr(self,'preview_btn',None)):
+            if button is not None: button.state(['disabled' if busy else '!disabled'])
     def ai_error(self,msg,revision):
-        self.busy=False; self.ai_btn.state(['!disabled'])
+        self.busy=False; self.set_analysis_buttons(False)
         if revision!=self.analysis_revision: self.progress_finish('stale'); return
         self.progress_finish('error')
         self.note('A tentativa falhou. A prévia anterior, se houver, foi mantida.\n'+msg)
@@ -293,10 +312,11 @@ class App(tk.Tk):
                 self.spec=None; self.parts=[]
             self.render()
     def ai_result(self,data,revision,session,manual=False):
-        self.busy=False; self.ai_btn.state(['!disabled'])
+        self.busy=False; self.set_analysis_buttons(False)
         if revision!=self.analysis_revision: self.progress_finish('stale'); return
         try:
             spec,parts,questions,warnings=parse_geometry(data)
+            previous_questions=self.ai_session.get('questions') or []
             self.ai_session=session
             meta=data.get('cabinet_preview')
             if questions:
@@ -306,7 +326,9 @@ class App(tk.Tk):
                 self.ai_btn.configure(text='Continuar com as respostas')
                 self.progress_finish('questions')
                 self.note('Informações necessárias:\n'+'\n'.join(questions+warnings))
-                self.status.set('Responda abaixo da prévia. O trabalho anterior foi preservado.')
+                if previous_questions and set(questions)<=set(previous_questions) and meta is None:
+                    self.status.set('A IA não avançou com essas respostas. Confira as cotas ou use a prévia de armário sem IA.')
+                else: self.status.set('Responda abaixo da prévia. O trabalho anterior foi preservado.')
                 return
             if (draft:=data.get('visual_draft')) and draft.get('kind')=='estimated':
                 self.visual_draft=draft;self.preview_meta=None;self.spec=spec;self.parts=parts;self.confirm.set(False)
