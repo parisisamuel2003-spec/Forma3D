@@ -47,7 +47,7 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.6.0').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.1').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
@@ -233,7 +233,7 @@ class App(tk.Tk):
     def show_questions(self,questions,*,preview_first=False,offer_cabinet=True):
         prior=self.ai_session.get('reply_fields',{})
         self.clear_questions()
-        ttk.Label(self.questions_panel,text='Prévia pronta para conferência' if preview_first else 'Faltam informações',style='Section.TLabel').pack(anchor='w')
+        ttk.Label(self.questions_panel,text='Rascunho para conferir' if preview_first else 'Faltam informações',style='Section.TLabel').pack(anchor='w')
         ttk.Label(self.questions_panel,text='A prévia usa as cotas disponíveis. Detalhe só se precisar.' if preview_first else 'Responda abaixo. Medidas sem unidade são em mm (ex.: 15 ou 1,5 cm).').pack(anchor='w',pady=(0,4))
         if preview_first:
             actions=ttk.Frame(self.questions_panel); actions.pack(fill='x')
@@ -416,7 +416,7 @@ class App(tk.Tk):
         sh=shapes(self.parts,self.yaw,self.pitch,self.hide.get()); tr=fit(sh,25,25,max(1,w-50),max(1,h-60))
         for _,poly,col in sh:
             pts=[v for q in poly for v in (tr(*q)[0],h-tr(*q)[1])]; c.create_polygon(pts,fill='#%02x%02x%02x'%col,outline='#65707a',width=1)
-        draft_label={'envelope':'VOLUME EXTERNO • geometria ainda não modelada','partial':'PRÉVIA PARCIAL • faltam peças','measured_parts':'PRÉVIA DE PEÇAS • não usar para fabricação','diagram':'VOLUME EXTERNO • confira os eixos lidos no desenho','estimated':'PRÉVIA • contém medidas estimadas'}.get((self.visual_draft or {}).get('kind'))
+        draft_label={'envelope':'VOLUME EXTERNO • geometria ainda não modelada','partial':'RASCUNHO PARCIAL • geometria não conferida','measured_parts':'PRÉVIA DE PEÇAS • não usar para fabricação','diagram':'VOLUME EXTERNO • confira os eixos lidos no desenho','estimated':'PRÉVIA • contém medidas estimadas'}.get((self.visual_draft or {}).get('kind'))
         if draft_label:
             c.create_text(12,12,anchor='nw',text=draft_label,fill='#995a18',font=('Segoe UI',10,'bold'))
             return
