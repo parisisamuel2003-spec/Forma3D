@@ -1,5 +1,6 @@
 """Deterministic, non-production preview for rectangular cabinets, in millimetres."""
-import math
+import math, re
+import unicodedata
 from engine import parse_geometry
 from technical_base import compute
 
@@ -36,12 +37,42 @@ def input_fields(texts):
     result = {}
     for key, raw in texts.items():
         if key not in FIELDS: continue
-        raw = raw.strip().lower().removesuffix('mm').strip().replace(',', '.')
+        raw = raw.strip().lower()
         if not raw: continue
-        try: value = float(raw)
-        except ValueError: raise ValueError(f'{FIELDS[key]}: digite só o número.') from None
+        match = re.fullmatch(r'([+-]?(?:[0-9]+(?:[.,][0-9]+)?|[.,][0-9]+))\s*(mm|cm|m)?',raw)
+        if not match or (key == 'portas' and match[2]):
+            raise ValueError(f'{FIELDS[key]}: use um número' + ('.' if key == 'portas' else ', opcionalmente seguido de mm, cm ou m.'))
+        value = float(match[1].replace(',', '.')) * {None:1,'mm':1,'cm':10,'m':1000}[match[2]]
         result[key] = number(key, value)
     return result
+
+def question_field(question):
+    exact={label:key for key,label in FIELDS.items()}
+    if question in exact: return exact[question]
+    q=''.join(c for c in unicodedata.normalize('NFKD',question.casefold()) if not unicodedata.combining(c))
+    if 'espessura' in q:
+        front=re.search(r'\b(portas?|frentes?)\b',q)
+        box=re.search(r'\b(caixa|laterais?|estrutura)\b',q)
+        if front and not box: return 'porta_mm'
+        if box and not front: return 'chapa_mm'
+    if 'folga' in q and re.search(r'\bentre (?:as )?portas\b',q): return 'folga_mm'
+    return None
+
+def collect_replies(replies):
+    values={}; details=[]
+    for q,raw in replies.items():
+        if not raw.strip(): continue
+        key=question_field(q)
+        if key:
+            value=input_fields({key:raw})[key]
+            if key in values and abs(values[key]-value)>1e-6:
+                raise ValueError(f'{FIELDS[key]}: há respostas diferentes para a mesma medida.')
+            values[key]=value
+            details.append(f'{q}: {value:g}'+(' mm' if key!='portas' else ''))
+        else:
+            details.append(f'{q}: {raw.strip()}')
+    return values,details
+
 
 def preview(facts, known, overrides=None, *, manual=False, source_tiers=None, blocked=()):
     info = facts.get('cabinet')
