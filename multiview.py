@@ -24,24 +24,33 @@ def calibratable(fact, image_size):
     if min(w,h)<=0: return None
     return scale['view'],(r-l)*w/1000,(b-t)*h/1000
 
+# Normalized bounds and pixel ratios are approximate, never fabrication measurements.
+MAX_SCALE_DRIFT = .08
+
+def _apart(a, b):
+    return abs(a-b) / ((a+b)/2) > MAX_SCALE_DRIFT
+
+def _compatible(proposals):
+    values=[p[0] for p in proposals]
+    return not _apart(min(values),max(values))
+
+def _explicit(fact, key):
+    for name in ('visual_volume','cabinet'):
+        data=fact.get(name)
+        if isinstance(data,dict) and data.get(key) is not None:
+            try: yield number(key,data[key])
+            except ValueError: pass
+
 def fuse(observations, known, tiers, blocked, user_values=None):
     dimensions={}; origin={}; warnings=[]; equations=[]
     rejected={ALIASES.get(k,k) for k in blocked}.intersection(REQUIRED)
     supplied={k:number(k,v) for k,v in (user_values or {}).items() if k in REQUIRED and v is not None}
     for key in REQUIRED:
-        vals=[]
+        good=[(v,'lida') for fact,_ in observations for v in _explicit(fact,key)]
         for k,v in known.items():
-            if ALIASES.get(k,k)==key:
-                vals.append((v,tiers.get(k,'lida')))
-        for fact,_ in observations:
-            for name in ('visual_volume','cabinet'):
-                data=fact.get(name)
-                if isinstance(data,dict) and data.get(key) is not None:
-                    vals.append((data[key],'lida'))
-        good=[]
-        for v,s in vals:
-            try: good.append((number(key,v),s))
-            except ValueError: continue
+            if ALIASES.get(k,k)==key and v is not None:
+                try: good.append((number(key,v),tiers.get(k,'lida')))
+                except ValueError: pass
         if key in supplied:
             dimensions[key]=supplied[key];origin[key]='informada'
             if key in rejected or any(abs(v-supplied[key])>.5 for v,_ in good):
@@ -54,27 +63,46 @@ def fuse(observations, known, tiers, blocked, user_values=None):
     for index,(fact,size) in enumerate(observations,1):
         c=calibratable(fact,size)
         if not c: continue
-        view,d1,d2=c;a,b=AXIS[view]
-        equations.append((a,b,d1,d2,index,view))
-    # Estimate only from orthogonal, complete silhouettes, never from a perspective shot.
-    # Use at most one shared-axis transfer across a second image; excess discrepancies stay unresolved.
-    for level in (0,1):
-        missing=set(REQUIRED)-dimensions.keys()-rejected
-        proposals={}
-        for a,b,d1,d2,index,view in equations:
-            for src,dst,rs,rd in ((a,b,d1,d2),(b,a,d2,d1)):
-                if src not in dimensions or dst not in missing or origin[src]=='estimada por duas vistas': continue
-                previous=origin[src].startswith('estimada')
-                if previous!=(level==1): continue
-                value=dimensions[src]*rd/rs
-                if 1<=value<=15000:
-                    proposals.setdefault(dst,[]).append((value,index,view,src))
-        for key,values in proposals.items():
-            m=median(v[0] for v in values)
-            # Do not average significantly inconsistent views into false precision.
-            if max(v[0] for v in values)-min(v[0] for v in values)>m*.08:
-                rejected.add(key);warnings.append(f'{FIELDS[key]}: escalas de imagem divergentes; informe a cota.')
-                continue
-            dimensions[key]=round(m,1);origin[key]='estimada por duas vistas' if level else 'estimada pela imagem'
-            warnings.append(f'{FIELDS[key]} ≈ {m:.1f} mm — {origin[key]}, vista '+', '.join(f'{v[1]} ({NAMES[v[2]]})' for v in values)+'.')
+        view,d1,d2=c; a,b=AXIS[view]
+        has_a,has_b=a in dimensions,b in dimensions
+        # Two measured axes test whether the view is suitable for scaling at all.
+        # A shared printed cota that differs materially from a confirmed dimension
+        # is also a mismatch signal even if the absolute scale is not known.
+        mismatch=(has_a and has_b and _apart(dimensions[a]/d1,dimensions[b]/d2)
+                  or any(_apart(dimensions[k],v) for k in (a,b) if k in dimensions for v in _explicit(fact,k)))
+        if mismatch:
+            warnings.append(f'Vista {index} ({NAMES[view]}): escala incompatível com as cotas; proporções não utilizadas.')
+            continue
+        equations.extend(((a,b,d2/d1,index,view),(b,a,d1/d2,index,view)))
+    missing=set(REQUIRED)-dimensions.keys()-rejected
+    direct={}; cross={}
+    for src,dst,ratio,idx,view in equations:
+        if src in dimensions and not origin[src].startswith('estimada') and dst in missing:
+            value=dimensions[src]*ratio
+            if 1<=value<=15000: direct.setdefault(dst,[]).append((value,idx,view,src))
+    # Compare every simple path from a measured axis, including alternate two-view
+    # paths to a dimension which already has a direct estimate. Never let an
+    # inconsistent intermediate dimension calibrate another view.
+    for mid,dst,ratio,idx,view in equations:
+        parents=direct.get(mid)
+        if dst not in missing or not parents or not _compatible(parents): continue
+        for value,prev_idx,prev_view,src in parents:
+            if idx==prev_idx or dst==src: continue
+            value*=ratio
+            if 1<=value<=15000: cross.setdefault(dst,[]).append((value,idx,view,mid,prev_idx,prev_view))
+    for key in REQUIRED:
+        if key not in missing: continue
+        primary=direct.get(key,[]); secondary=cross.get(key,[])
+        options=primary+secondary
+        if not options: continue
+        if not _compatible(options):
+            rejected.add(key)
+            warnings.append(f'{FIELDS[key]}: proporções das vistas divergentes; informe só esta cota.')
+            continue
+        use=primary or secondary
+        m=median(v[0] for v in use)
+        dimensions[key]=round(m,1)
+        origin[key]='estimada pela imagem' if primary else 'estimada por duas vistas'
+        sources={(r[1],r[2]) for r in options}|{(r[4],r[5]) for r in secondary}
+        warnings.append(f'{FIELDS[key]} ≈ {m:.1f} mm — {origin[key]}, vista '+', '.join(f'{i} ({NAMES[v]})' for i,v in sorted(sources))+'.')
     return dimensions,origin,warnings,rejected
