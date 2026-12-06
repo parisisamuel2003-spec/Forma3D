@@ -47,12 +47,14 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.6.1').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.2').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
         self.status=tk.StringVar(value='Comece importando uma imagem ou PDF do móvel')
         ttk.Label(self,textvariable=self.status,style='Status.TLabel',padding=(10,6)).pack(fill='x',padx=18,pady=(0,6))
+        self.export_panel=ttk.Frame(self,padding=(4,6,4,8))
+        self.export_panel.pack(side='bottom',fill='x',padx=20)
         main=ttk.Panedwindow(self,orient='horizontal'); self.main_panel=main; main.pack(fill='both',expand=True,padx=18,pady=(0,8)); leftwrap=ttk.Frame(main,padding=5); right=ttk.Frame(main,padding=10); main.add(leftwrap,weight=0); main.add(right,weight=1); scroll=tk.Canvas(leftwrap,width=370,bg='#eef1f5',highlightthickness=0); bar=ttk.Scrollbar(leftwrap,orient='vertical',command=scroll.yview); scroll.configure(yscrollcommand=bar.set); bar.pack(side='right',fill='y'); scroll.pack(side='left',fill='both',expand=True); left=ttk.Frame(scroll,padding=5); win=scroll.create_window(0,0,window=left,anchor='nw'); left.bind('<Configure>',lambda e:scroll.configure(scrollregion=scroll.bbox('all'))); scroll.bind('<Configure>',lambda e:scroll.itemconfigure(win,width=e.width))
         ttk.Label(left,text='01  Importe a referência',style='Section.TLabel').pack(anchor='w'); self.ref=tk.Canvas(left,width=320,height=112,bg='white',highlightthickness=0); self.ref.pack(fill='x',pady=5); self.ref.create_text(160,56,text='Nenhuma imagem selecionada',fill='#607085')
         r=ttk.Frame(left); r.pack(fill='x'); ttk.Button(r,text='Importar imagem ou PDF',command=self.select).pack(side='left'); self.page=tk.StringVar(value='1'); ttk.Label(r,text='Pág.').pack(side='left',padx=(8,3)); ttk.Entry(r,textvariable=self.page,width=4).pack(side='left'); ttk.Button(r,text='Ver página',command=self.refresh_reference).pack(side='left',padx=3)
@@ -80,14 +82,15 @@ class App(tk.Tk):
             row=i//2*2; col=i%2; ttk.Label(form,text=label).grid(row=row,column=col,sticky='w',padx=3); self.vars[k]=tk.StringVar(value=str(defaults[k])); vals=TYPES if k=='tipo' else ['MDF branco','MDF grafite','MDF cinza','Madeira'] if k=='material' else None
             ent=ttk.Combobox(form,textvariable=self.vars[k],values=vals,width=16,state='readonly' if k=='tipo' else 'normal') if vals else ttk.Entry(form,textvariable=self.vars[k],width=18); ent.grid(row=row+1,column=col,sticky='ew',padx=3,pady=(0,3)); form.columnconfigure(col,weight=1)
         self.fundo=tk.BooleanVar(value=True); ttk.Checkbutton(form,text='Com fundo',variable=self.fundo).grid(row=11,column=1,sticky='w'); self.confirm=tk.BooleanVar(value=False); ttk.Button(self.manual_panel,text='Gerar modelo manual',style='Accent.TButton',command=self.generate).pack(fill='x',pady=5)
-        ttk.Label(right,text='02  Prévia do móvel',style='Section.TLabel').pack(anchor='w'); self.canvas=tk.Canvas(right,bg='#ffffff',highlightthickness=0); self.canvas.pack(fill='both',expand=True,pady=6); self.canvas.bind('<Configure>',lambda e:self.render()); self.canvas.bind('<ButtonPress-1>',self.drag_start); self.canvas.bind('<B1-Motion>',self.drag); self.hide=tk.BooleanVar(); rr=ttk.Frame(right); rr.pack(fill='x'); ttk.Checkbutton(rr,text='Ocultar frentes',variable=self.hide,command=self.render).pack(side='left'); ttk.Button(rr,text='Isométrica',command=lambda:self.view(.65,.38)).pack(side='right'); ttk.Button(rr,text='Superior',command=lambda:self.view(0,math.pi/2)).pack(side='right'); ttk.Button(rr,text='Frontal',command=lambda:self.view(0,0)).pack(side='right')
-        self.questions_panel=ttk.Frame(right,padding=(3,4)); self.questions_panel.pack(fill='x')
+        ttk.Label(right,text='02  Prévia do móvel',style='Section.TLabel').pack(anchor='w'); self.canvas=tk.Canvas(right,height=70,bg='#ffffff',highlightthickness=0); self.canvas.pack(fill='both',expand=True,pady=6); self.canvas.bind('<Configure>',lambda e:self.render()); self.canvas.bind('<ButtonPress-1>',self.drag_start); self.canvas.bind('<B1-Motion>',self.drag); self.hide=tk.BooleanVar(); rr=ttk.Frame(right); rr.pack(fill='x'); ttk.Checkbutton(rr,text='Ocultar frentes',variable=self.hide,command=self.render).pack(side='left'); ttk.Button(rr,text='Isométrica',command=lambda:self.view(.65,.38)).pack(side='right'); ttk.Button(rr,text='Superior',command=lambda:self.view(0,math.pi/2)).pack(side='right'); ttk.Button(rr,text='Frontal',command=lambda:self.view(0,0)).pack(side='right')
+        self.details=ScrollFrame(right,height=175); self.details.pack(fill='x',pady=(4,0))
+        self.questions_panel=ttk.Frame(self.details.body,padding=(3,4)); self.questions_panel.pack(fill='x')
         self.answers={}; self.cabinet_inputs={}; self.cabinet_mode=False; self.preview_meta=None; self.visual_draft=None; self.reference_preview=None
-        self.notes=tk.Text(right,height=4,wrap='word',font=('Segoe UI',10),relief='flat'); self.notes.pack(fill='x',pady=8); self.note('Importe um desenho cotado e clique em Gerar 3D com IA local. Medidas adicionais são opcionais. Confira o modelo antes de exportar.')
-        export_panel=ttk.Frame(right); export_panel.pack(fill='x')
+        self.notes=tk.Text(self.details.body,height=4,wrap='word',font=('Segoe UI',10),relief='flat'); self.notes.pack(fill='x',pady=(4,8)); self.details.bind_wheel(self.notes); self.note('Importe um desenho cotado e clique em Gerar 3D com IA local. Medidas adicionais são opcionais. Confira o modelo antes de exportar.')
+        export_panel=self.export_panel
         ttk.Label(export_panel,text='03  Exportação',style='Section.TLabel').pack(anchor='w')
         ttk.Checkbutton(export_panel,text='Conferi as medidas e hipóteses',variable=self.confirm).pack(anchor='w')
-        rr=ttk.Frame(export_panel); rr.pack(fill='x'); self.format=tk.StringVar(value='SKP moderno'); ttk.Combobox(rr,values=['SKP moderno','SKP legado','DXF faces','DXF 3D','DXF 2D','STL','PDF vistas','CSV peças','Pacote completo'],textvariable=self.format,state='readonly',width=19).pack(side='left'); ttk.Button(rr,text='Exportar',style='Accent.TButton',command=self.export).pack(side='left',padx=8)
+        rr=ttk.Frame(export_panel); rr.pack(fill='x'); self.format=tk.StringVar(value='SKP moderno'); ttk.Combobox(rr,values=['SKP moderno','SKP legado','DXF faces','DXF 3D','DXF 2D','STL','PDF vistas','CSV peças','Pacote completo'],textvariable=self.format,state='readonly',width=19).pack(side='left'); self.export_button=ttk.Button(rr,text='Exportar',style='Accent.TButton',command=self.export); self.export_button.pack(side='left',padx=8)
         st.configure('Analysis.Horizontal.TProgressbar',background='#2563a6',troughcolor='#dbe3ed',borderwidth=0,thickness=12)
         st.configure('Activity.Horizontal.TProgressbar',background='#78a7d5',troughcolor='#dbe3ed',borderwidth=0,thickness=4)
         self.progress_panel=ttk.Frame(self,padding=(20,5,20,10))
@@ -200,6 +203,7 @@ class App(tk.Tk):
         for child in self.questions_panel.winfo_children(): child.destroy()
         self.resume_btn=None; self.preview_btn=None
         self.answers={}; self.cabinet_inputs={}; self.cabinet_mode=False
+        self.details.canvas.yview_moveto(0)
     def quick_cabinet(self):
         if self.busy: return
         preview=self.preview_meta or {}
@@ -228,8 +232,11 @@ class App(tk.Tk):
             var=tk.StringVar(); self.cabinet_inputs[key]=var
             entry=ttk.Entry(self.questions_panel,textvariable=var,width=8)
             entry.grid(row=row,column=col+1,sticky='w',padx=(0,8),pady=2)
+            self.details.bind_wheel(entry)
+            entry.bind('<FocusIn>',lambda e,w=entry:self.details.reveal(w))
             if missing and key==missing[0]: entry.focus_set()
         self.resume_btn=ttk.Button(self.questions_panel,text='Gerar prévia' if missing or manual else 'Aplicar cotas na prévia',command=self.run_ai,style='Accent.TButton'); self.resume_btn.grid(row=5,column=0,columnspan=2,sticky='w',pady=(4,0))
+        self.resume_btn.bind('<FocusIn>',lambda e:self.details.reveal(e.widget))
     def show_questions(self,questions,*,preview_first=False,offer_cabinet=True):
         prior=self.ai_session.get('reply_fields',{})
         self.clear_questions()
