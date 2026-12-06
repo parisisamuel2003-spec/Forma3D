@@ -10,6 +10,7 @@ from technical_base import analysis_context
 from labelled_dimensions import extract as labelled_dimensions, panel_thicknesses
 from dimension_diagram import visible_axes
 from cabinet_photo import read_dimensioned_cabinet
+from orthographic_cabinet import read_orthographic_cabinet
 from part_recovery import plan_l, catalog_parts, data_for, mirage_shelving
 FIELDS={'tipo':{'type':'string','enum':TYPES+['nao_suportado']}, **{k:{'type':['number','null']} for k in ('largura','altura','profundidade','espessura')}, **{k:{'type':['integer','null']} for k in ('prateleiras','colunas','gavetas','portas')}, 'fundo':{'type':['boolean','null']}, 'material':{'type':['string','null']}, 'observacoes':{'type':'string'}}
 SCHEMA={'type':'object','properties':FIELDS,'required':list(FIELDS),'additionalProperties':False}
@@ -270,6 +271,23 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         labelled,label_conflicts,count=labelled_dimensions(sources)
         user_values={**(user_dimensions or {}),**(cabinet_answers or {})}
         early,_,_,waiting=fuse([],labelled,{k:'lida no texto' for k in labelled},label_conflicts,user_values)
+        if (len(inputs)==1 and captured[0][2] and not text.strip() and not user_values
+                and not label_conflicts and not instructions.strip() and not manual_cabinet):
+            try:
+                ortho=read_orthographic_cabinet(im,captured[0][2])
+            except (RuntimeError,ValueError,OSError,ArithmeticError):
+                ortho=None
+            if ortho and all(ortho[k]==val for k,val in labelled.items()):
+                doors=ortho['portas']
+                read_values={k:val for k,val in ortho.items() if k!='portas'}
+                result=cabinet_preview({'cabinet':{'kind':'rectangular','portas':doors}},read_values,
+                                       source_tiers={k:'lida na referência' for k in read_values})
+                if result and not result['questions']:
+                    session['dimension_evidence']=read_values
+                    session['auto_cabinet']=(read_values,doors)
+                    result['warnings'].append('Prévia montada pelas vistas e cotas, sem carregar a IA. Confira as estimativas.')
+                    notify('5/5 • Prévia montada pelas cotas e vistas, sem carregar a IA')
+                    return result
         diagram={}
         if len(inputs)==1 and not labelled and not label_conflicts and not user_values:
             try: diagram=visible_axes(inputs[0][0],offline_ocr)
