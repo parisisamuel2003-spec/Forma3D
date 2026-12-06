@@ -12,10 +12,11 @@ FIELDS = {
     'porta_mm': 'Espessura das portas (mm)',
     'folga_mm': 'Folga entre portas (mm)',
     'portas': 'Quantidade de portas (0 se não houver)',
+    'tampo_mm': 'Espessura do tampo (mm)',
 }
 REQUIRED = ('largura_mm', 'altura_mm', 'profundidade_mm')
 LIMITS = {**{k: (1, 15000) for k in REQUIRED}, 'chapa_mm': (3, 100), 'porta_mm': (3, 100),
-          'folga_mm': (0, 25), 'portas': (0, 30)}
+          'folga_mm': (0, 25), 'portas': (0, 30), 'tampo_mm': (3, 100)}
 RULES = {'chapa_mm': 18.0, 'porta_mm': 18.0, 'folga_mm': 2.0}
 # Preview rules are local product defaults, not manufacturing recommendations.
 ALIASES = {'largura_total':'largura_mm', 'largura_total_mm':'largura_mm',
@@ -114,9 +115,11 @@ def preview(facts, known, overrides=None, *, manual=False, source_tiers=None, bl
             values[key]=RULES[key];sources[key]='estimada'
     t=values['chapa_mm']; pt=values['porta_mm'] if count else 0
     g=values['folga_mm'] if count and count>1 else 0
+    full_top='tampo_mm' in values and 'tampo_mm' not in unresolved
+    top=values['tampo_mm'] if full_top else t
     body_d=d-pt
     issues=[]
-    if w<=2*t or h<=2*t or body_d<=t:
+    if w<=2*t or h<=t+top or body_d<=t:
         issues.append('Dimensões incompatíveis com a espessura da caixa ou das portas.')
     if count and w<=(count-1)*g:
         issues.append('As folgas ocupam toda a largura do móvel.')
@@ -125,15 +128,15 @@ def preview(facts, known, overrides=None, *, manual=False, source_tiers=None, bl
         return base
     pieces=[]
     def add(name, xyz, size): pieces.append({'name':name,'shape':'box','origin_mm':xyz,'size_mm':size})
-    add('Lateral esquerda',(0,pt,0),(t,body_d,h))
-    add('Lateral direita',(w-t,pt,0),(t,body_d,h))
+    add('Lateral esquerda',(0,pt,0),(t,body_d,h-top if full_top else h))
+    add('Lateral direita',(w-t,pt,0),(t,body_d,h-top if full_top else h))
     add('Base',(t,pt,0),(w-2*t,body_d,t))
-    add('Tampo',(t,pt,h-t),(w-2*t,body_d,t))
+    add('Tampo',(0 if full_top else t,0 if full_top else pt,h-top),(w if full_top else w-2*t,d if full_top else body_d,top))
     # The envelope is exact; we do not invent joinery, back panels or shelves.
     meta['omitted'].append('Fundo e prateleiras omitidos nesta prévia.')
     if count:
         leaf=compute('porta_igual',[w,0,0,g,count])
-        for i in range(count): add(f'Porta {i+1}',(i*(leaf+g),0,0),(leaf,pt,h))
+        for i in range(count): add(f'Porta {i+1}',(i*(leaf+g),0,0),(leaf,pt,h-top if full_top else h))
     meta['fields']=dict(values)
     base.update(overall_mm=[w,d,h],pieces=pieces)
     base['warnings']=[f'{FIELDS[k]}: {v:g} ({sources[k]})' for k,v in values.items()]
