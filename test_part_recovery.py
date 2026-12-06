@@ -133,3 +133,90 @@ class PartRecovery(unittest.TestCase):
             a.resume_btn.invoke();a.update()
             self.assertEqual(a.parts[0].shape,'profile')
             self.assertEqual(a.answers,{})
+
+
+COUNTER_REF = """
+Balcão Tamburato Atendimento II
+1477
+1477
+1140
+260
+600
+730
+Sobretampo e laterais em Tamburato 50mm.
+Tampo e estrutura em MDP 15mm.
+Longarinas em MDP 25mm.
+Medidas do Produto: 1477 x 1477 x 1140mm (CxPxA)
+Medidas da Embalagem: 1550x680x170mm
+1310x775x100mm
+6113 - CHARUTO/PRETO
+"""
+COUNTER_EXTRA='Profundidade do braço esquerdo do tampo de trabalho: 62 cm'
+COUNTER_EXTRA_UPPER='Profundidade do braço esquerdo do sobretampo: 275 mm'
+
+
+class CounterRecovery(unittest.TestCase):
+    def test_counter_asks_only_uncoted_arms_then_exports_profiles(self):
+        from part_recovery import COUNTER_QUESTIONS
+        from engine import dxf
+        import ezdxf
+        im=Image.new('RGB',(200,200),'white')
+        session={}
+        with patch('vision._chat',side_effect=AssertionError('Sem Qwen')), patch('vision.offline_ocr',side_effect=AssertionError('Sem OCR no PDF')):
+            out=analyze(im,COUNTER_REF,'',session=session)
+            self.assertEqual(out['questions'],list(COUNTER_QUESTIONS.values()))
+            self.assertEqual([p['size_mm'] for p in out['pieces']],[[1477,600,15],[1477,260,50]])
+            self.assertEqual([p['origin_mm'][2] for p in out['pieces']],[715,1090])
+            self.assertEqual(out['overall_mm'],[1477,1477,1140])
+            out=analyze(im,COUNTER_REF,'',session={},extra_views=[(im,COUNTER_EXTRA),(im,COUNTER_EXTRA_UPPER)])
+            self.assertEqual(out['questions'],[])
+            self.assertEqual([p['shape'] for p in out['pieces']],['profile','profile'])
+            session['part_answers']=answer_updates({COUNTER_QUESTIONS['retorno_tampo_mm']:'62 cm'})
+            only_upper=analyze(None,'','',session=session)
+            self.assertEqual(only_upper['questions'],[COUNTER_QUESTIONS['retorno_sobretampo_mm']])
+            session['part_answers'].update(answer_updates({COUNTER_QUESTIONS['retorno_sobretampo_mm']:'275'}))
+            self.assertEqual(analyze(None,'','',session=session)['pieces'],out['pieces'])
+        s,p,_,_=parse_geometry(out)
+        self.assertEqual([signed_area(part.profile.points_mm) for part in p],
+                         [1477*600+620*(1477-600),1477*260+275*(1477-260)])
+        self.assertEqual(p[1].xyz[2]+p[1].size[2]-(p[0].xyz[2]+p[0].size[2]),410)
+        with TemporaryDirectory() as tmp:
+            skp(s,p,Path(tmp)/'balcao.skp')
+            dxf(s,p,Path(tmp)/'balcao.dxf',faces=True)
+            self.assertEqual(len(SkpFile.open(Path(tmp)/'balcao.skp').parse().root.instances),2)
+            self.assertEqual(len(ezdxf.readfile(Path(tmp)/'balcao.dxf').modelspace().query('3DFACE')),28)
+
+    def test_catalogue_is_not_applied_to_other_revisions(self):
+        from part_recovery import atendimento_counter, COUNTER_QUESTIONS
+        dims=dict(zip(('largura_mm','profundidade_mm','altura_mm'),(1477,1477,1140)))
+        for text in (COUNTER_REF.replace('6113','6114'),COUNTER_REF.replace('\n600\n','\n700\n'),
+                     COUNTER_REF.replace('1477 x 1477 x 1140','1500 x 1477 x 1140')):
+            self.assertIsNone(atendimento_counter([text],dims))
+        _,missing,_=atendimento_counter([COUNTER_REF,COUNTER_EXTRA,COUNTER_EXTRA.replace('62 cm','65 cm'),COUNTER_EXTRA_UPPER],dims)
+        self.assertEqual(missing,[COUNTER_QUESTIONS['retorno_tampo_mm']])
+        _,missing,_=atendimento_counter([COUNTER_REF],dims,{'retorno_tampo_mm':1477,'retorno_sobretampo_mm':260})
+        self.assertEqual(missing,[COUNTER_QUESTIONS['retorno_tampo_mm']])
+
+    @unittest.skipUnless(sys.platform=='win32','Teste Tk no Windows')
+    def test_partial_counter_flow_in_tk(self):
+        from app import App
+        from part_recovery import COUNTER_QUESTIONS
+        class Sync:
+            def __init__(self,target,daemon): self.target=target
+            def start(self): self.target()
+        a=App(); self.addCleanup(a.destroy); a.update()
+        a.im=Image.new('RGB',(350,350),'white')
+        a.text=COUNTER_REF
+        left_top,left_upper=COUNTER_QUESTIONS.values()
+        with patch('app.threading.Thread',Sync),patch('app.needs_setup',return_value=False),patch('vision._chat',side_effect=AssertionError('Fluxo determinístico')):
+            a.ai_btn.invoke();a.update()
+            self.assertEqual(list(a.answers),[left_top,left_upper])
+            self.assertEqual([p.shape for p in a.parts],['box','box'])
+            a.answers[left_top].set('620')
+            a.resume_btn.invoke();a.update()
+            self.assertEqual(list(a.answers),[left_upper])
+            self.assertEqual([p.shape for p in a.parts],['profile','box'])
+            a.answers[left_upper].set('275')
+            a.resume_btn.invoke();a.update()
+            self.assertEqual(a.answers,{})
+            self.assertEqual([p.shape for p in a.parts],['profile','profile'])

@@ -49,7 +49,7 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.6.11').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.12').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
@@ -478,7 +478,8 @@ class App(tk.Tk):
                     self.note('O 3D já está visível. Se quiser completar detalhes para exportar, use Refinar modelo.')
                 else: self.note('Informações necessárias:\n'+'\n'.join(questions+warnings))
                 if session.get('part_sources'):
-                    self.status.set('Informe só a cota indicada. As peças já medidas continuam visíveis.')
+                    self.note('As partes dimensionadas já estão visíveis.\n'+'\n'.join(warnings))
+                    self.status.set('Complete só as medidas indicadas para refinar a prévia.')
                 elif previous_questions and set(questions)<=set(previous_questions) and meta is None:
                     self.status.set('A IA não avançou com essas respostas. Confira as cotas ou use a prévia de armário sem IA.')
                 elif self.parts and meta is None and not session.get('reply_fields'):

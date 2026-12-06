@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 from cabinet import input_fields
 from engine import parse_geometry
-from labelled_dimensions import normalized
+from labelled_dimensions import extract, normalized
 
 AXES=('largura_mm','profundidade_mm','altura_mm')
 QUESTIONS={
@@ -12,6 +12,10 @@ QUESTIONS={
  'recorte_y':'Qual a profundidade do recorte do tampo (paralela à profundidade total)?',
  'tampo_t':'Qual a espessura do tampo?',
  'side':'O recorte fica à esquerda ou à direita, visto de frente?',
+}
+COUNTER_QUESTIONS={
+ 'retorno_tampo_mm':'Qual a profundidade do braço esquerdo do tampo de trabalho (vista interna)?',
+ 'retorno_sobretampo_mm':'Qual a profundidade do braço esquerdo do sobretampo (vista interna)?',
 }
 NUM=r'[0-9]+(?:[.,][0-9]+)?\s*(?:mm|cm|m)'
 VALUE_PATTERNS={
@@ -126,6 +130,64 @@ def mirage_shelving(texts):
             'Profundidade das chapas: 295 mm. Forro, rodapé e ferragens não incluídos.']
     return None
 
+def atendimento_counter(texts,dimensions,answers=None):
+    """Reviewed Artany drawing: right arm cotas known; left arms not dimensioned.
+
+    Match the catalogue revision, not furniture resemblance. Each resulting
+    profile shows the surface outline, not the physical panel/joint layout.
+    """
+    w,d,h=(dimensions.get(k) for k in AXES)
+    if (w,d,h)!=(1477,1477,1140): return None
+    identified=False
+    for source in texts:
+        raw=source.split('\nPosições de cotas',1)[0]
+        txt=normalized(raw)
+        # Some raster copies drop the drawing labels. The text signature
+        # below verifies the catalogue revision before using the reviewed cotas.
+        signature=(
+            r'\b(?:artany|balcao tamburato atendimento ii)\b',
+            r'\bsobretampo\s*e\s+laterais em tamburato 50\s*mm\b',
+            r'\btampo\s*e\s+estrutura em mdp 15\s*mm\b',
+            r'\blongarinas em mdp 25\s*mm\b',
+            r'\b1550\s*x\s*680\s*x\s*170\s*mm\b',
+            r'\b1310\s*x\s*775\s*x\s*100\s*mm\b',
+            r'\b6113\s*[-–]\s*charuto\s*/\s*preto\b',
+        )
+        if not all(re.search(p,txt) for p in signature): continue
+        own_axes, conflicts, _=extract([raw])
+        if conflicts or any(own_axes.get(k)!=dimensions[k] for k in AXES): continue
+        diagram_labels=re.findall(r'(?m)^\s*(\d+)\s*$',txt.split('sobretampo',1)[0])
+        if len(diagram_labels)>=5 and sorted(map(int,diagram_labels))!=[260,600,730,1140,1477,1477]:
+            return None
+        identified=True
+    if not identified: return None
+    answers=answers or {}
+    labelled=defaultdict(set)
+    for src in texts:
+        txt=normalized(src.split('\nPosições de cotas',1)[0])
+        for key,target in (('retorno_tampo_mm','tampo de trabalho'),('retorno_sobretampo_mm','sobretampo')):
+            for match in re.finditer(rf'(?m)^\s*[-•]?\s*profundidade do braco esquerdo do {target}\s*[:=]\s*({NUM})(?![a-z0-9.,])',txt):
+                try: labelled[key].add(mm(match[1]))
+                except ValueError: pass
+    surfaces=(('retorno_tampo_mm','Tampo de trabalho',600,730,15),
+              ('retorno_sobretampo_mm','Sobretampo',260,1140,50))
+    pieces=[]; missing=[]
+    for key,name,depth,z,t in surfaces:
+        known=labelled[key]
+        opposite=answers.get(key,next(iter(known)) if len(known)==1 else None)
+        if not check_number(opposite) or opposite>=w:
+            missing.append(COUNTER_QUESTIONS[key])
+            pieces.append(box(name+' — braço direito cotado',(0,d-depth,z-t),(w,depth,t)))
+            continue
+        profile=[[0,0],[opposite,0],[opposite,d-depth],[w,d-depth],[w,d],[0,d]]
+        part=box(name+' — contorno em L',(0,0,z-t),(w,d,t))
+        part.update(shape='profile',profile={'plane':'xy','points_mm':profile})
+        pieces.append(part)
+    return pieces,missing,[
+        'Ficha Artany Atendimento II, cód. 6113: braços direitos de 600 e 260 mm; alturas de 730 e 1140 mm.',
+        'Prévia das duas superfícies. Divisões das chapas, estrutura, frentes e ferragens não fazem parte do modelo.',
+    ]
+
 def catalog_parts(texts,dimensions):
     matches=connect_desktop(texts,dimensions)
     if matches is not None: return matches
@@ -140,7 +202,7 @@ def catalog_parts(texts,dimensions):
     return None
 
 def answer_updates(replies):
-    names={v:k for k,v in QUESTIONS.items()}
+    names={v:k for k,v in {**QUESTIONS,**COUNTER_QUESTIONS}.items()}
     result={}
     for q,raw in replies.items():
         if q not in names: continue

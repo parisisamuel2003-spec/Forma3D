@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, forma3d-0.5-experimental, forma3d-062-exportacao-visivel, forma3d-063-armario-rapido, forma3d-064-cota-externa, forma3d-065-painel-traseiro, forma3d-066-mesa-redonda, forma3d-067-mesa-manual, forma3d-068-geracao-automatica, forma3d-069-previa-maior, forma3d-0610-exportacao-segura, forma3d-0611-catalogos]
+    branches: [main, forma3d-0.5-experimental, forma3d-062-exportacao-visivel, forma3d-063-armario-rapido, forma3d-064-cota-externa, forma3d-065-painel-traseiro, forma3d-066-mesa-redonda, forma3d-067-mesa-manual, forma3d-068-geracao-automatica, forma3d-069-previa-maior, forma3d-0610-exportacao-segura, forma3d-0611-catalogos, forma3d-0612-balcao-l]
     paths:
       - '*.py'
       - 'requirements.txt'
@@ -136,7 +136,7 @@ jobs:
             Set-Content -Path $file -Value 'preservar' -Encoding ASCII
           }
           Set-Content (Join-Path $target 'Forma3D.exe') 'versao anterior'
-          $exe = (Resolve-Path output\Forma3D_Atualizacao_0.6.11.exe).Path
+          $exe = (Resolve-Path output\Forma3D_Atualizacao_0.6.12.exe).Path
           $log = Join-Path $env:TEMP 'Forma3D-update.log'
           $args = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="{0}" /LOG="{1}"' -f $target,$log
           $p = Start-Process $exe -ArgumentList $args -Wait -PassThru
@@ -153,7 +153,7 @@ jobs:
           Get-FileHash $exe -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
-          name: Forma3D-Atualizacao-0.6.11
-          path: output/Forma3D_Atualizacao_0.6.11.exe
+          name: Forma3D-Atualizacao-0.6.12
+          path: output/Forma3D_Atualizacao_0.6.12.exe
           retention-days: 3
           if-no-files-found: error

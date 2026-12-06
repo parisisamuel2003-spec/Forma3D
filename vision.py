@@ -12,7 +12,7 @@ from dimension_diagram import visible_axes
 from cabinet_photo import read_dimensioned_cabinet
 from round_table import inspect_round_pedestal, read_round_outline, round_from_reference
 from orthographic_cabinet import read_orthographic_cabinet
-from part_recovery import plan_l, catalog_parts, data_for, mirage_shelving
+from part_recovery import plan_l, catalog_parts, data_for, mirage_shelving, atendimento_counter
 FIELDS={'tipo':{'type':'string','enum':TYPES+['nao_suportado']}, **{k:{'type':['number','null']} for k in ('largura','altura','profundidade','espessura')}, **{k:{'type':['integer','null']} for k in ('prateleiras','colunas','gavetas','portas')}, 'fundo':{'type':['boolean','null']}, 'material':{'type':['string','null']}, 'observacoes':{'type':'string'}}
 SCHEMA={'type':'object','properties':FIELDS,'required':list(FIELDS),'additionalProperties':False}
 
@@ -260,7 +260,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         dims={**session['dimension_evidence'],**(user_dimensions or {}),**(cabinet_answers or {})}
         plan=plan_l(sources,dims,session.get('part_answers'))
         if plan is None and dims==session['dimension_evidence']:
-            plan=catalog_parts(sources,dims)
+            plan=atendimento_counter(sources,dims,session.get('part_answers')) or catalog_parts(sources,dims)
         if (result:=parts_preview(plan,dims,session)) is not None:
             notify('5/5 • Atualizando só as peças medidas')
             return result
@@ -339,7 +339,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             # not be silently promoted to a measured part or export.
             plan=plan_l(sources,early,session.get('part_answers'))
             if plan is None and len(labelled)==3 and not user_values and not instructions.strip():
-                plan=catalog_parts(sources,early)
+                plan=atendimento_counter(sources,early,session.get('part_answers')) or catalog_parts(sources,early)
             if plan is not None:
                 session['part_sources']=sources
                 session['dimension_evidence']=early
