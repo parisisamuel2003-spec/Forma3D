@@ -19,24 +19,28 @@ def provisional(facts,known,blocked=(),candidate=None):
         values.extend(known[name] for name in names if name in known)
         valid=all(isinstance(v,(int,float)) and not isinstance(v,bool) and 0<v<=15000 for v in values)
         sizes.append(values[0] if values and valid and max(values)-min(values)<=.5 and not set(names).intersection(blocked) else None)
+    if isinstance(candidate,dict) and isinstance(candidate.get('pieces'),list):
+        # Check each piece on its own. An invalid or unplaced piece should not
+        # turn the rest into a solid envelope. Unknown external axes remain unknown.
+        accepted=[]; seen=set()
+        for p in candidate['pieces'][:250]:
+            try:
+                a=p['origin_mm']; shape=p['size_mm']
+                parse_geometry({'unit':'mm','questions':[],'warnings':[],'overall_mm':shape,'pieces':[p]})
+                ends=[a[i]+shape[i] for i in range(3)]
+                if any(a[i]<-.5 or (sizes[i] is not None and ends[i]>sizes[i]+.5) for i in range(3)): continue
+                if p['name'].casefold() in seen: continue
+                seen.add(p['name'].casefold()); accepted.append(p)
+            except (TypeError,ValueError,KeyError,IndexError,AttributeError): continue
+        if accepted:
+            try:
+                bounds=[max(p['origin_mm'][i]+p['size_mm'][i] for p in accepted)-min(p['origin_mm'][i] for p in accepted) for i in range(3)]
+                data={**candidate,'overall_mm':bounds,'questions':[],'pieces':accepted}
+                parse_geometry(data)
+                return {'kind':'partial','model':data,'missing':[label for label,x in zip(LABELS,sizes) if x is None]}
+            except (TypeError,ValueError,KeyError,IndexError): pass
     if any(x is None for x in sizes):
         return {'kind':'reference','missing':[label for label,x in zip(LABELS,sizes) if x is None]}
-    if isinstance(candidate,dict) and candidate.get('pieces'):
-        try:
-            if len(candidate.get('overall_mm',()))!=3 or any(abs(x-y)>.5 for x,y in zip(sizes,candidate['overall_mm'])): raise ValueError()
-            parts=candidate['pieces']
-            if not isinstance(parts,list) or not 1<=len(parts)<=250: raise ValueError()
-            lo=[];hi=[]
-            for i,size in enumerate(sizes):
-                a=min(p['origin_mm'][i] for p in parts)
-                b=max(p['origin_mm'][i]+p['size_mm'][i] for p in parts)
-                if a<-.5 or b>size+.5: raise ValueError()
-                lo.append(a);hi.append(b)
-            # A single verified shelf needn't span the full cabinet to remain visible.
-            data={**candidate,'overall_mm':[b-a for a,b in zip(lo,hi)],'questions':[]}
-            parse_geometry(data)
-            return {'kind':'partial','model':data}
-        except (TypeError, ValueError, KeyError, IndexError): pass
     data={'unit':'mm','questions':[],'warnings':[],'overall_mm':sizes,
           'pieces':[{'name':'Envelope externo (referência)', 'shape':'box', 'origin_mm':[0,0,0], 'size_mm':sizes}]}
     return {'kind':'envelope','model':data}
