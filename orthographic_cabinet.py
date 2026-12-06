@@ -62,6 +62,7 @@ def _cotas(ocr,w,h):
 
 def read_orthographic_cabinet(image,ocr):
     plain=normalized('\n'.join(line for line in ocr.splitlines() if not POSITION.fullmatch(line.strip())))
+    plain=' '.join(plain.split())
     if not (TWO_PORTAS.search(plain) and re.search(r'\bvista frontal\b',plain)
             and re.search(r'\bvista lateral\b',plain) and re.search(r'\bsem gavetas\b',plain)):
         return None

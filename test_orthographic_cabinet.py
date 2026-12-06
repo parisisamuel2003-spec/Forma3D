@@ -70,6 +70,9 @@ class OrthographicShortcut(unittest.TestCase):
             d.text(xy,caption,fill='black',font=font)
         with patch.dict(os.environ, {'FORMA3D_TESSDATA':os.environ['FORMA3D_ORTHO_OCR']}), \
              patch('vision._chat',side_effect=AssertionError('OCR não escolheu o caminho rápido')):
+            from vision import offline_ocr
+            read=offline_ocr(im)
+            self.assertIsNotNone(read_orthographic_cabinet(im,read), repr(read))
             data=analyze(im,'','')
         self.assertEqual(data['overall_mm'],[1100,360,600])
         self.assertEqual(len(data['pieces']),6)
