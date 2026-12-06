@@ -93,6 +93,7 @@ class Cabinets(TestCase):
 
     def test_interface_bloqueia_resposta_vazia_antes_da_ia(self):
         stub=Mock();stub.busy=False;stub.cabinet_inputs={'altura_mm':Mock(get=Mock(return_value='  '))};stub.answers={}
+        stub.user_dimensions={};stub.cabinet_mode=False;stub.im=object()
         app.App.run_ai(stub)
         stub.error.assert_called_once()
         self.assertIn('preencha',stub.error.call_args.args[0].lower())
