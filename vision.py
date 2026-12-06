@@ -9,6 +9,7 @@ from multiview import fuse
 from technical_base import analysis_context
 from labelled_dimensions import extract as labelled_dimensions, panel_thicknesses
 from dimension_diagram import visible_axes
+from cabinet_photo import read_dimensioned_cabinet
 from part_recovery import plan_l, catalog_parts, data_for, mirage_shelving
 FIELDS={'tipo':{'type':'string','enum':TYPES+['nao_suportado']}, **{k:{'type':['number','null']} for k in ('largura','altura','profundidade','espessura')}, **{k:{'type':['integer','null']} for k in ('prateleiras','colunas','gavetas','portas')}, 'fundo':{'type':['boolean','null']}, 'material':{'type':['string','null']}, 'observacoes':{'type':'string'}}
 SCHEMA={'type':'object','properties':FIELDS,'required':list(FIELDS),'additionalProperties':False}
@@ -214,6 +215,24 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         edits={**(user_dimensions or {}),**(cabinet_answers or {})}
         return cabinet_preview({'cabinet':{'kind':'rectangular','portas':count}},labels,edits,
                                source_tiers={k:'lida na referência' for k in labels})
+    if (im is not None and not text.strip() and not manual_cabinet and
+            not (extra_views or user_dimensions or cabinet_answers or instructions.strip() or session.get('auto_cabinet'))):
+        try:
+            cabinet_render=read_dimensioned_cabinet(im,lambda img:offline_ocr(img,language='eng'))
+        except (RuntimeError,ValueError,OSError,ImportError,ArithmeticError):
+            cabinet_render=None
+        if cabinet_render:
+            count=cabinet_render['portas']
+            outer={k:v for k,v in cabinet_render.items() if k!='portas'}
+            tags={k:'lida nas cotas da imagem' for k in outer}
+            tags['portas']='lida nas frentes visíveis'
+            result=cabinet_preview({'cabinet':{'kind':'rectangular'}},cabinet_render,source_tiers=tags)
+            if result and not result['questions']:
+                session['dimension_evidence']=outer
+                session['auto_cabinet']=(outer,count)
+                result['warnings'].append('Cotas lidas pelas três linhas do desenho. Espessuras e folgas não cotadas são estimativas.')
+                notify('5/5 • Montando o armário pelas cotas e frentes visíveis')
+                return result
     if not manual_cabinet and not (user_dimensions or cabinet_answers or instructions.strip()):
         shelf_plan=mirage_shelving([text]+[t for _,t in (extra_views or [])][:3])
         if shelf_plan is not None:
