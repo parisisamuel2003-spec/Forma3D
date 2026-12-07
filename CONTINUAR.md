@@ -150,6 +150,11 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - Na mesma cópia Windows, os três PDFs de controle seguiram sem OCR/Qwen: completo (1274 × 22 × 603 mm XYZ), incompleto pediu só espessura e retomou após 17 mm (983 × 17 × 481 mm), e conflito bloqueou a geração até confirmar 1168 ou 1186 mm. Também foi conferida a variante em centímetros com outros valores. Três SKPs gerados pelos testes foram validados por leitura de vértices e contagem de componentes, com três eixos corretos e um componente cada. Isso não significa que o SketchUp foi aberto nesta rodada.
 - Teste reproduzível: `python -B -m unittest -v test_elevation_pdf`. Bateria completa Windows: **199 casos, 193 passaram, 6 pulados, nenhuma falha**, 11,609 s. A 0.6.15 instalada manteve o hash. Sem empacotar ou instalar a correção; o caminho de PNG/foto não mudou. Próximo teste: recuperação de cotas verticais em imagem e validação física, sem promover número suspeito a medida confirmada.
 
+## OCR de número em pé na imagem: diagnóstico
+
+- No Dell, `python -B caderno_ocr_vertical.py` avaliou três PNGs nítidos e três JPEGs simulados das mesmas pranchas, sem IA. A leitura original não encontrou a altura escrita na vertical (**0/6**). Girar a página inteira acertou o texto esperado em **6/6**, mas trouxe vários números espúrios. O recorte em posição conhecida e depois girado acertou **4/6**: em um caso não encontrou o número e em outro confundiu 481 com 431.
+- Resultado avalia só a presença do número correto no texto, não se ele pertence à altura ou ao móvel. Não integrar esse OCR como fonte de medida. Próximo passo: trazer as posições de volta para a imagem original e cruzar com a linha de cota, recusando leituras discordantes; validar em foto física, não JPEG simulado. Não alterei a instalação.
+
 ## Como provar que o pacote roda offline
 
 - No pacote exato distribuído ao piloto, registrar arquivo e hash, versão do Windows, RAM e tempo. Em sessão de teste isolada sem internet externa e com loopback local, separar os resultados de três verificações: primeira abertura limpa; OCR local até o SKP editável reaberto; uma referência com gabarito que efetivamente aciona o modelo local.
