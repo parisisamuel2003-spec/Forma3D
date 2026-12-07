@@ -1,0 +1,17 @@
+name: Forma3D QA single panel
+on:
+  push:
+    branches: [forma3d-qa-painel-cotas]
+permissions:
+  contents: read
+jobs:
+  regressions:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt openskp==1.8.0
+      - run: python -m unittest -v test_single_panel test_engine test_cabinet test_auto_reference test_resume test_multiview test_round_table test_part_recovery test_geometry_evidence test_export_files

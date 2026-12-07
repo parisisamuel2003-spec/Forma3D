@@ -5,6 +5,7 @@ from engine import TYPES, parse_geometry
 from runtime import endpoint, MODEL, app_root
 from cabinet import FIELDS as CABINET_FIELDS, preview as cabinet_preview
 from visual_draft import provisional
+from single_panel import explicit as panel_explicit, weak_axes as panel_weak_axes, model as panel_model, Q as PANEL_DEPTH_QUESTION
 from geometry_evidence import identify as identify_footprint, check_footprint
 from multiview import fuse
 from technical_base import analysis_context
@@ -214,6 +215,17 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         return cabinet_preview({}, session.get('cabinet_base',{}), cabinet_answers, manual=True,
                                source_tiers=session.get('cabinet_base_sources',{}))
     dimensions_entered=bool(user_dimensions or cabinet_answers)
+    if session.get('single_panel_axes') and not (manual_cabinet or extra_views):
+        dims={**session['single_panel_axes'],**(user_dimensions or {}),**(cabinet_answers or {})}
+        for line in instructions.splitlines():
+            if line.startswith(PANEL_DEPTH_QUESTION+':'):
+                from cabinet import input_fields
+                try: dims.update(input_fields({'profundidade_mm':line.split(':',1)[1].strip()}))
+                except ValueError: pass
+        if result:=panel_model(dims):
+            notify('5/5 • Chapa montada com as cotas confirmadas')
+            return result
+        return {'unit':'mm','questions':[PANEL_DEPTH_QUESTION],'warnings':['Informe uma profundidade válida, maior que duas vezes a espessura.'],'overall_mm':[],'pieces':[]}
     if im is not None and not (manual_cabinet or instructions.strip() or dimensions_entered or extra_views):
         if table:=round_from_reference([text]):
             if not table['questions']:
@@ -292,6 +304,12 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         footprint=identify_footprint(sources+[instructions])
         session['footprint']=footprint
         session['shape_sources']=sources
+        if not (footprint or manual_cabinet or instructions.strip() or dimensions_entered or len(inputs)!=1):
+            # Trust the source text when present; never fill explicit PDF gaps using uncertain OCR.
+            panel_dims=panel_explicit(text if text.strip() else (captured[0][2] or ''))
+            if panel_dims and (result:=panel_model(panel_dims)):
+                notify('5/5 • Chapa montada pelas cotas do desenho, sem carregar a IA')
+                return result
         if not footprint and not (manual_cabinet or instructions.strip() or dimensions_entered):
             if table:=round_from_reference(sources):
                 notify('5/5 • Mesa redonda reconhecida; confira as cotas' if table['questions'] else '5/5 • Mesa redonda montada pelas cotas, sem carregar a IA')
@@ -393,6 +411,11 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             if warn: failures.append(f'Vista {index}: {warn}')
             observed.append((observation,size))
         if not observed: raise ValueError('Não consegui interpretar as vistas. Tente um PDF cotado ou uma foto mais nítida.')
+        if not (footprint or manual_cabinet or instructions.strip() or dimensions_entered or text.strip() or len(inputs)!=1):
+            panel_axes=panel_weak_axes(captured[0][2] or '',observed[0][0])
+            if panel_axes:
+                session.update(single_panel_axes=panel_axes,questions=[PANEL_DEPTH_QUESTION],dimension_evidence=panel_axes)
+                return {'unit':'mm','questions':[PANEL_DEPTH_QUESTION],'warnings':['Largura e espessura conferem com as cotas lidas. Confirme apenas a dimensão restante.'],'overall_mm':[],'pieces':[]}
         facts=merge_views(observed); warning='\n'.join(failures)
         image=view_sheet(encoded_views) if len(encoded_views)>1 else encoded_views[0]
         session.update(facts=facts,image=image,observations=observed,ocr_warning=warning,labelled=labelled,label_conflicts=label_conflicts,diagram=diagram)
