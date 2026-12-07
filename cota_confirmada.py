@@ -70,7 +70,9 @@ def read_item(lines):
         prefix_end=titles[0][1].end() if i==0 else 0
         tuples=list(_TUPLE.finditer(row))
         for m in tuples if len(tuples)==1 else ():
-            prefix=row[prefix_end:m.start()].strip().strip(':-').strip()
+            prefix=row[prefix_end:m.start()].strip()
+            if i==0:
+                prefix=prefix.lstrip(':-').strip()
             if not _TUPLE_PREFIX.fullmatch(prefix):
                 continue
             order=_ORDER.match(row,m.end())

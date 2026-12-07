@@ -126,6 +126,13 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - Verificação independente de transferência: as legendas do painel e dos dois gaveteiros do PDF autorizado confirmaram as medidas externas e contagens esperadas no notebook, sem ler/escrever dados do cliente no Git. Não foi possível inferir interiores ausentes. A instalação estável não mudou.
 - Próximo: avaliar em novo lote com disposições gráficas, dimensões em linhas de cota, rasterização/fotos e casos que o app realmente não pode resolver. Só promover ao fluxo do 3D depois de medir erros silenciosos fora dos exemplos atuais.
 
+## Lote novo: PDF nativo, escaneado e foto simulada
+
+- `python caderno_raster_novo.py ./pranchas` gera nove pranchas fictícias inéditas para a primeira checagem, cada uma em três versões. O texto é nativo em uma, rasterizado dentro do PDF em outra e degradado por redução de resolução, leve rotação/perspectiva e compressão em JPEG na terceira. Há títulos e unidades variados, cotas ausentes ou contraditórias e um controle com dois móveis em um recorte.
+- Antes do ajuste, o verificador ignorava o grupo com o prefixo “Dimensões externas:” e deixou três dados em branco até no PDF nativo. Corrigido com novo teste de regressão, sem aceitar dimensões de embalagem. A segunda passagem de OCR em inglês também perdeu esse rótulo numa foto simulada; repetir em português e inglês, com nitidez diferente entre as passagens, recuperou as cotas sem fazer substituições de caracteres.
+- Windows pessoal de 8 GB, depois da correção: PDF nativo **25/25**, escaneado **25/25**, JPEG simulado **24/25**. A única omissão foi uma contagem de prateleiras. Nenhum valor errado/inventado; nos dois formatos rastreados as seis perguntas de medida previstas foram as únicas feitas. O controle de dois móveis no mesmo recorte foi rejeitado pelos três caminhos. Doze testes focados passaram.
+- Uma e duas passagens tiveram os mesmos totais no lote final. Teste unitário bloqueou um dígito discordante, mas executar duas vezes o mesmo motor pode repetir o mesmo erro. A concordância só vale para prévia assistida, não autoriza exportar. Foi simulação, não foto real; não alterar a instalação 0.6.15. Próxima prova: imagens reais autorizadas e cotas em linhas/setas, além de desenhos maiores que não obedeçam a uma legenda padrão.
+
 ## Como provar que o pacote roda offline
 
 - No pacote exato distribuído ao piloto, registrar arquivo e hash, versão do Windows, RAM e tempo. Em sessão de teste isolada sem internet externa e com loopback local, separar os resultados de três verificações: primeira abertura limpa; OCR local até o SKP editável reaberto; uma referência com gabarito que efetivamente aciona o modelo local.
