@@ -38,6 +38,32 @@ class NativePanel(unittest.TestCase):
             pdf.save(path)
         return load_reference(path)
 
+    def test_image_only_pdf_uses_ocr_for_a_panel_and_preserves_conflict(self):
+        cotas='Painel - uma chapa retangular\nLargura: 1132 mm\nProfundidade: 467 mm\nEspessura: 23 mm'
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'scan.pdf'
+            with fitz.open() as pdf:
+                img=Image.new('RGB',(200,100),'white')
+                from io import BytesIO
+                data=BytesIO(); img.save(data,format='PNG')
+                page=pdf.new_page(width=300,height=150)
+                page.insert_image(page.rect,stream=data.getvalue())
+                pdf.save(path)
+            picture,text,_=load_reference(path)
+            self.assertEqual(text,'')
+            with patch('vision.offline_ocr',return_value=cotas), patch('vision._chat') as vlm:
+                result=analyze(picture,text,'')
+                self.assertEqual(result['overall_mm'],[1132,467,23])
+                vlm.assert_not_called()
+            with patch('vision.offline_ocr',return_value=cotas+'\nLargura: 1282 mm'), \
+                    patch('vision._chat',side_effect=RuntimeError('not loaded')):
+                try:
+                    result=analyze(picture,text,'')
+                except RuntimeError as exc:
+                    self.assertEqual(str(exc),'not loaded')
+                else:
+                    self.assertFalse(result['pieces'] and not result['questions'])
+
     def test_vector_cotas_build_with_no_ocr_or_qwen(self):
         with tempfile.TemporaryDirectory() as tmp:
             im,text,_=self.run_form(tmp)

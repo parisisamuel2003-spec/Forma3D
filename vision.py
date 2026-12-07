@@ -37,7 +37,8 @@ def load_reference(path,page=0):
             im=Image.frombytes('RGB',(pix.width,pix.height),pix.samples)
             im.info['forma3d_reference_id']=uuid.uuid4()
             if proof: im.info['forma3d_native_panel']=proof
-            text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg)
+            # A scan without a text layer must take the same OCR path as an image.
+            text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
             return im,text,len(doc)
     with Image.open(path) as src: im=ImageOps.exif_transpose(src).convert('RGB')
     im.info.pop('forma3d_native_panel',None)
