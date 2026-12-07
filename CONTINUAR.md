@@ -34,7 +34,7 @@ Objetivo: impor o mínimo de trabalho à pessoa. Importar PDF ou foto cotada, co
 
 - Foram testadas nove referências sintéticas idênticas na base e na candidata, com o Qwen desligado de propósito: SKPs confirmados por leitura do arquivo em **2 → 7** casos. Aprimorou o L, o U completo, o U com uma resposta sobre a largura do braço, o painel trapezoidal e a estante com oito componentes, incluindo quatro alturas diferentes de prateleira.
 - Dois controles continuaram sem exportação: balcão em U feito de dois módulos e curvo com furo fechado. Não confundir bloqueio seguro com suporte a esses móveis, nem o teste determinístico com desempenho do Qwen.
-- Em ambiente isolado, 94 passaram e 8 foram pulados; o código ainda não foi compilado ou instalado no Windows. Para repetir: `python complex_reference_suite.py` e `python -m unittest -v test_advanced_panel`. A leitura do SKP foi verificada por software; falta abrir um arquivo novo dessa candidata no SketchUp real.
+- Na primeira rodada isolada, 94 passaram e 8 foram pulados. Depois, no Windows pessoal, **77 passaram e 3 foram pulados**; a candidata foi compilada e abriu em uma pasta separada, sem substituir a 0.6.15. O SKP da estante de oito peças e o do tampo em U foram abertos no SketchUp 2025. A estante preservou as quatro prateleiras e o tampo manteve o recorte, mas ainda mostra linhas de triangulação na face. Próximo ajuste visual: limpar essas linhas sem preencher o recorte. Para repetir: `python complex_reference_suite.py` e `python -m unittest -v test_advanced_panel`. O pico de 221 MiB se refere à bateria local sem Qwen, não à versão com IA.
 
 ## Pacote portátil de avaliação
 
