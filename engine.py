@@ -2,7 +2,7 @@
 from dataclasses import dataclass, asdict
 from pathlib import Path
 import math, json, csv, struct, xml.etree.ElementTree as ET
-from profile_geometry import Profile, read_profile
+from profile_geometry import Profile, read_profile, cross
 
 TYPES=['painel','estante','gaveteiro','armario','mesa','bancada']
 @dataclass
@@ -156,7 +156,18 @@ def skp(s,parts,path,modern=True):
         origin=tuple(v/25.4 for v in p.xyz)
         pts=[tuple((v-p.xyz[j])/25.4 for j,v in enumerate(pt)) for pt in p.points]
         with b.add_component_definition(f'{i+1:03d} {p.name}') as obj:
-            for f in p.faces: obj.add_face([pts[k] for k in f],material=mats[p.color])
+            faces=p.faces
+            if p.profile:
+                outline=p.profile.points_mm
+                n=len(outline)
+                if all(cross(outline[i-1],outline[i],outline[(i+1)%n])>0 for i in range(n)):
+                    # A planar convex cap is one SketchUp face. Keep the triangulated
+                    # version for STL/DXF and preserve the established concave path.
+                    faces=[tuple(reversed(range(n))),tuple(range(n,2*n))]
+                    faces.extend((i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n))
+                    if p.profile.plane=='xz':
+                        faces=[tuple(reversed(f)) for f in faces]
+            for f in faces: obj.add_face([pts[k] for k in f],material=mats[p.color])
         defs.append((obj,origin))
     for obj,o in defs: b.add_instance(obj,translation=o)
     def inc(p): return tuple(v/25.4 for v in p)

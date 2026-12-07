@@ -40,7 +40,10 @@ class SemicircularPanelTest(unittest.TestCase):
             import ezdxf
             from openskp import SkpFile
             self.assertEqual(len(ezdxf.readfile(root/'curva.dxf').modelspace().query('3DFACE')),len(parts[0].faces))
-            self.assertEqual(len(SkpFile.open(root/'curva.skp').parse().root.instances),1)
+            model_skp=SkpFile.open(root/'curva.skp').parse()
+            self.assertEqual(len(model_skp.root.instances),1)
+            definition=next(iter(model_skp.definitions.values()))
+            self.assertEqual(len(definition.faces),len(coords)+2)
 
     @unittest.skipUnless(os.environ.get('FORMA3D_ORTHO_OCR') and os.environ.get('FORMA3D_ORTHO_FONT'),
                          'Requer dados e fonte para OCR real')
