@@ -53,6 +53,11 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - Não generalizar a estante da rodada anterior: uma nova prancha com cabeçalho/rodapé e três prateleiras não passou em nenhum formato, e o tampo em L fez perguntas extras nas variantes rasterizadas. Investigar como isolar o quadro de cotas e se o OCR está lendo reforços, etiquetas ou medidas indevidamente.
 - No PC de 8 GB o conjunto geral teve **145 aprovados e 6 pulados**. O próximo teste deve usar referências reais autorizadas e anônimas (PDF técnico, print e foto de desenho) com gabarito; sem abrir vários programas juntos nem colocar arquivos privados no GitHub.
 
+## Primeiro teste privado com renders e legendas reais
+
+- O PDF recebido tinha três páginas, duas delas com dois itens por página. Testei as páginas inteiras e cinco recortes de itens, cada um também como imagem sem camada de texto. O caminho leve não exportou nenhum SKP: todos chegaram à etapa de interpretação visual. Isso não mede o Qwen 9B, que não foi iniciado por disponibilidade de RAM no PC de 8 GB.
+- Renders com medidas globais não são vistas técnicas completas. O próximo passo é separar automaticamente itens por legenda e interpretar grupos dimensionais com ordem explícita (por exemplo, largura × altura × profundidade e unidades omitidas nas cotas subsequentes). Conservar contagens e espessuras como dados separados, não como dimensões externas. A partir daí, montar prévia onde houver evidência e pedir somente cotas internas essenciais. Testes de regressão devem usar pranchas fictícias equivalentes, sem reproduzir o material privado no repositório.
+
 ## Próxima rodada
 
 **IA intérprete:** manter Qwen 9B como candidato principal para o público-alvo com 16 GB (não é um mínimo comprovado). Comparar no mesmo corpus com Qwen 4B, opção leve para desenvolvimento, sem forçar o produto a caber no PC atual de 8 GB. Medir erros silenciosos, latência e pico de RAM com o SketchUp aberto.
