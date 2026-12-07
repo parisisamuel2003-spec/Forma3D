@@ -1,4 +1,4 @@
-import base64, io, json, urllib.request, os, re, math
+import base64, io, json, urllib.request, os, re, math, uuid
 from pathlib import Path
 from PIL import Image, ImageOps, ImageDraw
 from engine import TYPES, parse_geometry
@@ -7,6 +7,7 @@ from cabinet import FIELDS as CABINET_FIELDS, preview as cabinet_preview
 from visual_draft import provisional
 from single_panel import explicit as panel_explicit, weak_axes as panel_weak_axes, model as panel_model, Q as PANEL_DEPTH_QUESTION
 import semicircular_panel
+import native_panel
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
 from technical_base import analysis_context
@@ -24,10 +25,22 @@ def load_reference(path,page=0):
         import fitz
         with fitz.open(path) as doc:
             if not 0<=page<len(doc): raise ValueError('Página inexistente.')
-            pg=doc[page]; zoom=min(4,2800/max(pg.rect.width,pg.rect.height)); pix=pg.get_pixmap(matrix=fitz.Matrix(zoom,zoom),alpha=False)
-            im=Image.frombytes('RGB',(pix.width,pix.height),pix.samples); text=pg.get_text(sort=True)[:3000]+'\nPosições de cotas (0–1000):\n'+positioned_words(pg)
+            pg=doc[page]
+            native_text=pg.get_text(sort=True)[:3000]
+            proof=None
+            if 'vista superior' in native_text.casefold() and 'vista frontal' in native_text.casefold():
+                try: proof=native_panel.extract(pg)
+                except (ValueError,RuntimeError,TypeError,AttributeError): pass
+            zoom=min(4,2800/max(pg.rect.width,pg.rect.height))
+            pix=pg.get_pixmap(matrix=fitz.Matrix(zoom,zoom),alpha=False)
+            im=Image.frombytes('RGB',(pix.width,pix.height),pix.samples)
+            im.info['forma3d_reference_id']=uuid.uuid4()
+            if proof: im.info['forma3d_native_panel']=proof
+            text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg)
             return im,text,len(doc)
     with Image.open(path) as src: im=ImageOps.exif_transpose(src).convert('RGB')
+    im.info.pop('forma3d_native_panel',None)
+    im.info['forma3d_reference_id']=uuid.uuid4()
     return im,'',1
 
 def api(route,payload=None,timeout=15):
@@ -44,28 +57,53 @@ GEOMETRY_SCHEMA['properties']['pieces']['items']['properties']['profile']={
     'required':['plane','points_mm'],'additionalProperties':False}
 GEOMETRY_SCHEMA['properties']['pieces']['items']['required'].append('profile')
 
-def positioned_words(page):
+def positioned_words(page,frame=(0.,0.,1.,1.)):
     w,h=page.rect.width,page.rect.height
     rows=[]
     for x0,y0,x1,y1,word,*_ in page.get_text('words',sort=True):
         if re.search(r'\d|mm|cm|vista|frontal|lateral|superior|espessura|altura|largura|profundidade',word,re.I):
-            rows.append(f'{round((x0+x1)/2/w*1000)},{round((y0+y1)/2/h*1000)}: {word}')
+            a,b,c,d=frame
+            rows.append(f'{round((a+(x0+x1)/2/w*(c-a))*1000)},{round((b+(y0+y1)/2/h*(d-b))*1000)}: {word}')
     return '\n'.join(rows)[:3000]
+
+def ocr_frame(im):
+    """Trim only truly blank outer paper; keep positions in the full reference."""
+    gray=im.convert('L')
+    w,h=gray.size
+    bbox=ImageOps.invert(gray).getbbox()
+    fallback=(gray,(0.,0.,1.,1.))
+    if not bbox:return fallback
+    a,b,c,d=bbox
+    pad=max(14,round(max(w,h)*.018))
+    a,b,c,d=max(0,a-pad),max(0,b-pad),min(w,c+pad),min(h,d+pad)
+    # Small crops and any non-white marks remain in the original pipeline.
+    if (c-a)*(d-b)>.72*w*h or min(c-a,d-b)<80:return fallback
+    return gray.crop((a,b,c,d)),(a/w,b/h,c/w,d/h)
+
+def cached_reference_ocr(im,session):
+    key=im.info.get('forma3d_reference_id')
+    if not isinstance(key,uuid.UUID):
+        return offline_ocr(im)
+    cache=session.setdefault('reference_ocr_text',{})
+    if key in cache:return cache[key]
+    result=offline_ocr(im)
+    if len(cache)<4:cache[key]=result
+    return result
 
 def offline_ocr(im,tessdata=None,*,language='por+eng'):
     import fitz
     folder=Path(tessdata or os.environ.get('FORMA3D_TESSDATA') or app_root()/'tessdata')
     if not all((folder/(lang+'.traineddata')).is_file() for lang in language.split('+')):
         raise RuntimeError('Dados OCR ausentes')
-    gray=ImageOps.autocontrast(im.convert('L'))
-    gray.thumbnail((2800,2800))
-    if max(gray.size)<1600:
-        scale=1600/max(gray.size)
+    gray,frame=ocr_frame(im)
+    gray=ImageOps.autocontrast(gray)
+    scale=min(2800/max(im.size),max(1600/max(im.size),1))
+    if scale!=1:
         gray=gray.resize(tuple(max(1,round(x*scale)) for x in gray.size),Image.Resampling.LANCZOS)
     buf=io.BytesIO(); gray.convert('RGB').save(buf,format='PNG')
     pix=fitz.Pixmap(buf.getvalue())
     with fitz.open('pdf',pix.pdfocr_tobytes(language=language,tessdata=str(folder))) as doc:
-        return doc[0].get_text(sort=True)[:2200]+'\n'+positioned_words(doc[0])[:2200]
+        return doc[0].get_text(sort=True)[:2200]+'\n'+positioned_words(doc[0],frame)[:2200]
 
 EVIDENCE_SCHEMA={'type':'object','properties':{k:STRINGS for k in ('views','dimensions','components','uncertainties')},'required':['views','dimensions','components','uncertainties'],'additionalProperties':False}
 
@@ -216,6 +254,14 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         return cabinet_preview({}, session.get('cabinet_base',{}), cabinet_answers, manual=True,
                                source_tiers=session.get('cabinet_base_sources',{}))
     dimensions_entered=bool(user_dimensions or cabinet_answers)
+    if im is not None and not (manual_cabinet or extra_views or user_dimensions):
+        proof=im.info.get('forma3d_native_panel')
+        if isinstance(proof,dict) and (not instructions.strip() or session.get('native_panel_active')):
+            if direct:=native_panel.answer(proof,instructions):
+                session['native_panel_active']=True
+                session['questions']=direct['questions']
+                notify('5/5 • Cotas conferidas nas linhas do PDF, sem carregar a IA')
+                return direct
     if 'semicircle_axes' in session and not (manual_cabinet or extra_views or user_dimensions):
         axes=semicircular_panel.answer(session['semicircle_axes'],instructions)
         if result:=semicircular_panel.model(axes):
@@ -314,7 +360,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             # A true text PDF can be answered immediately from its available cotas.
             # OCR is for image-only inputs, not another guess at an existing text layer.
             if not round_notes and (len(axis)<3 or conflicts):
-                try: ocr=offline_ocr(picture)
+                try: ocr=cached_reference_ocr(picture,session)
                 except Exception: pass  # read_view retains its usual warning path
             captured.append((picture,pdf_text,ocr))
         sources=[t.split('\nPosições de cotas (0–1000):')[0] for _,t,_ in captured]+[t for _,_,t in captured if t]

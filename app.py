@@ -235,6 +235,7 @@ class App(tk.Tk):
     def clear_model(self):
         self.parts=[]; self.spec=None; self.preview_meta=None; self.visual_draft=None; self.confirm.set(False); self.render()
     def changed(self,*args):
+        self.reference_focus()
         self.analysis_revision+=1; self.ai_session={}; self.clear_questions(); self.ai_btn.configure(text='Gerar 3D'); self.clear_model()
     def note(self,t): self.notes.delete('1.0','end'); self.notes.insert('1.0',t)
     def select(self):
@@ -273,6 +274,7 @@ class App(tk.Tk):
         self.views_status.set('Frente, lateral e superior • mesmo móvel')
     def refresh_reference(self):
         if not self.path:return
+        self.reference_focus()
         self.reference_revision+=1; self.analysis_revision+=1; self.ai_session={}; self.clear_questions(); self.ai_btn.configure(text='Gerar 3D'); self.clear_model(); self.im=None
         self.note('Nova referência. A análise começa automaticamente se a opção estiver ligada.')
         for v in self.vars.values(): v.set('')
@@ -281,6 +283,17 @@ class App(tk.Tk):
             self.im,self.text,n=load_reference(self.path,int(self.page.get())-1); im=self.im.copy(); im.thumbnail((310,105)); self.thumb=ImageTk.PhotoImage(im); self.ref.delete('all'); self.ref.create_image(160,56,image=self.thumb); self.status.set(f'Referência: {Path(self.path).name} • {n} página(s)'); self.confirm.set(False)
         except Exception as e: self.im=None; self.error(e)
         self.render()
+    def reference_focus(self,box=None):
+        if not hasattr(self,'ref'):return
+        self.ref.delete('cota_foco')
+        if not (isinstance(box,(list,tuple)) and len(box)==4 and getattr(self,'thumb',None)):
+            return
+        x1,y1,x2,y2=box
+        if not (0<=x1<x2<=1 and 0<=y1<y2<=1):return
+        w,h=self.thumb.width(),self.thumb.height()
+        cx,cy=160-w/2,56-h/2
+        self.ref.create_rectangle(cx+x1*w,cy+y1*h,cx+x2*w,cy+y2*h,
+                                  outline='#cf741a',width=2,tags=('cota_foco',))
     def error(self,e): self.status.set('Não concluído'); messagebox.showerror('Forma3D',str(e))
     def clear_questions(self):
         for panel in (self.questions_panel,self.details_actions):
@@ -486,6 +499,7 @@ class App(tk.Tk):
         if revision!=self.analysis_revision: self.progress_finish('stale'); return
         try:
             spec,parts,questions,warnings=parse_geometry(data)
+            self.reference_focus(data.get('reference_focus') if questions else None)
             previous_questions=self.ai_session.get('questions') or []
             self.ai_session=session
             meta=data.get('cabinet_preview')
