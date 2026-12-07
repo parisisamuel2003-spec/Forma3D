@@ -1,0 +1,26 @@
+name: Forma3D Windows panel live OCR+9B
+on:
+  push:
+    branches: [forma3d-qa-painel-real]
+    paths: [.github/workflows/qa-ai-diagnostic.yml, qa_ai_diagnostic.py, qa_ai_diagnostic.ps1]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: windows-2022
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Identify exact 9B mismatch
+        shell: powershell
+        run: .\qa_ai_diagnostic.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Forma3D-painel-validacao-real
+          path: qa_ai_diagnostic.json
+          retention-days: 5
+          if-no-files-found: ignore
