@@ -271,7 +271,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                 and (caption:=im.info.get('forma3d_caption_ready'))):
             result,axes=caption
             session.update(questions=result['questions'],dimension_evidence=axes)
-            notify('5/5 • Prévia da chapa pelas cotas da legenda')
+            notify('5/5 • Prévia pelas cotas da legenda')
             return result
     if im is not None and not (manual_cabinet or extra_views or user_dimensions):
         proof=im.info.get('forma3d_native_panel')

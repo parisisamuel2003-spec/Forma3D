@@ -87,6 +87,12 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - No PC de 8 GB, o PDF real recortado exibiu o volume parcial correto da chapa. A página inteira também separou o painel e o item vizinho; escolher outro item apagou a prévia anterior. A segunda página listou dois gaveteiros, sem gerar geometria; a terceira não entrou no atalho. Importação e análise no recorte: cerca de 0,05 s nesta única medição, sem Qwen nem OCR, antes de renderizar a janela.
 - A interface Tk foi exercitada no Windows com o recorte e a página completa: prévia presente, exportação parcial bloqueada e nenhuma solicitação para baixar a IA. O arquivo instalado da versão estável 0.6.15 permaneceu intacto. Bateria Windows: 162 passaram, 5 pulados. Um roteiro local legado foi excluído por não ser teste unitário. O próximo passo em código é diferenciar gaveteiros na lista e extrair suas cotas externas explícitas sem atribuir dimensões internas ou posições de gavetas.
 
+## Primeira prévia de gaveteiros pelas cotas externas
+
+- O caminho local de PDF nativo agora lê gaveteiros com três cotas e ordem explícita (LAP ou LPA). A lista distingue duas legendas iguais pelo número de gavetas, quando explícito e não conflitante, e pela largura. Cotas internas, rodízios, ferragens e a posição das gavetas não são inventados. A caixa só representa o volume externo e mantém a exportação bloqueada.
+- No Windows pessoal de 8 GB, os dois gaveteiros da mesma página autorizada foram selecionados separadamente na interface Tk. As três cotas e a contagem de cada um bateram com o gabarito privado; nenhum acionou OCR, Qwen ou a exportação. Importar e preparar a prévia da página levou cerca de 0,06 s na medição sem janela. O arquivo do app instalado 0.6.15 não mudou.
+- Bateria Windows: 166 passaram e 5 pulados. Testes focados: `python -m unittest -v test_caption_drawer test_pdf_caption_items test_caption_panel`. A próxima etapa é reconhecer frentes e divisórias em uma vista frontal cotada e conferir as espessuras em corte, antes de oferecer um SKP editável.
+
 ## Como provar que o pacote roda offline
 
 - No pacote exato distribuído ao piloto, registrar arquivo e hash, versão do Windows, RAM e tempo. Em sessão de teste isolada sem internet externa e com loopback local, separar os resultados de três verificações: primeira abertura limpa; OCR local até o SKP editável reaberto; uma referência com gabarito que efetivamente aciona o modelo local.

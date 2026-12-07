@@ -11,7 +11,7 @@ from vision import analyze, load_reference
 
 FIRST = 'Painel com 5 ganchos\n154 x 92 cm (LA)\nMDF de 21 mm'
 SECOND = 'Painel com 3 ganchos\n1120 x 720 mm (LA)\nMDF de 16 mm'
-OTHER = 'Gaveteiro com 6 gavetas\n960 x 450 x 690 mm (LPA)\nMDF de 18 mm'
+OTHER = 'Gaveteiro com 6 gavetas\n960 x 450 x 690 mm\nMDF de 18 mm'
 
 
 class SeparatePdfCaptions(TestCase):

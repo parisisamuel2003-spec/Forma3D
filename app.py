@@ -331,8 +331,8 @@ class App(tk.Tk):
             self.reference_focus(entry['focus'])
             if draft:=entry['draft']:
                 self.show_visual_draft(draft,revision)
-                self.status.set('Prévia parcial • chapa pelas cotas da legenda')
-                self.note('Ganchos sem cotas. Para detalhar, importe o desenho cotado só deste painel.')
+                self.status.set(entry.get('status') or 'Prévia parcial • chapa pelas cotas da legenda')
+                self.note(entry.get('note') or 'Ganchos sem cotas. Para detalhar, importe o desenho cotado só deste painel.')
             else:
                 self.clear_model()
                 self.status.set('Prévia ainda não disponível para este móvel.')
@@ -554,15 +554,16 @@ class App(tk.Tk):
             if questions:
                 if data.get('visual_draft'): self.show_visual_draft(data['visual_draft'],revision)
                 if data.get('caption_refinement'):
+                    detail=data.get('caption_detail', {})
                     self.clear_questions()
                     self.show_detail_actions(130)
-                    ttk.Label(self.questions_panel,text='Cotas da chapa lidas; ganchos sem cotas',
+                    ttk.Label(self.questions_panel,text=detail.get('heading','Cotas da chapa lidas; ganchos sem cotas'),
                               style='Section.TLabel').pack(anchor='w')
-                    self.preview_btn=ttk.Button(self.details_actions,text='Adicionar vista cotada dos ganchos',
+                    self.preview_btn=ttk.Button(self.details_actions,text=detail.get('button','Adicionar vista cotada dos ganchos'),
                                                 command=self.add_requested_views,style='Accent.TButton')
                     self.preview_btn.pack(side='left',pady=(4,0))
                     self.ai_btn.configure(text='Gerar 3D')
-                    self.status.set('Prévia da chapa disponível. Falta cotar os ganchos.')
+                    self.status.set(detail.get('status','Prévia da chapa disponível. Falta cotar os ganchos.'))
                     self.progress_finish('questions')
                     self.note('\n'.join(questions+warnings))
                     return

@@ -4,6 +4,7 @@ import re
 from fitz import TEXT_PRESERVE_LIGATURES, TEXT_PRESERVE_WHITESPACE
 
 import caption_panel
+import caption_drawer
 from labelled_dimensions import extract, normalized
 
 # Match headings, not sentences talking about an interior part. This is an
@@ -73,11 +74,13 @@ def inspect(page):
                     not any(_NUMBER_OR_COTA.search(normalized(row)) for row in rows[:i])):
                 chunk = '\n'.join(rows[i:])
                 known, conflicts, _ = extract([chunk])
-                read = caption_panel.preview(chunk, known, conflicts)
+                read = caption_panel.preview(chunk, known, conflicts) or caption_drawer.preview(chunk, known, conflicts)
             if total == 1:
                 return [], read
-            result.append({'label': rows[i][:72], 'focus': focus,
-                           'draft': read[0]['visual_draft'] if read else None})
+            detail = read[0].get('caption_detail', {}) if read else {}
+            result.append({'label': detail.get('label', rows[i][:72]), 'focus': focus,
+                           'draft': read[0]['visual_draft'] if read else None,
+                           'status': detail.get('status'), 'note': detail.get('note')})
     return result, None
 
 
