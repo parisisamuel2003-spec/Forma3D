@@ -15,7 +15,7 @@
 ## Ponto de partida
 
 - **Instalado e conferido no Windows:** 0.6.15, branch `forma3d-0615-tampo-curvo-local`, código `d2ad8f8c55c4144a9aacc8957e31cdcac1c943f7`. O tampo semicircular foi exportado da instalação real e aberto no SketchUp 2025 como um componente editável. A versão 0.6.13 e a sessão anterior estão guardadas para retorno.
-- **Próxima candidata, ainda não instalada:** branch `forma3d-qa-pdf-rapido`, candidato de complexidade `ac4d6bbba150a310d8e310619d612cbb7b42722b`. Base testada no Windows: `290fc10a77d4205d2681a9e58b12577d6dcc413b`. Use esta como base para o próximo trabalho, não o código antigo da branch principal.
+- **Próxima candidata, ainda não instalada:** branch `forma3d-qa-pdf-rapido`, correção de exportação SKP `d9cc8b741b64386b8be21f8ac9d175db65a44b79` sobre o candidato de complexidade `ac4d6bbba150a310d8e310619d612cbb7b42722b`. Base testada no Windows: `290fc10a77d4205d2681a9e58b12577d6dcc413b`. Use esta como base para o próximo trabalho, não o código antigo da branch principal.
 - **ML de cotas:** branch `forma3d-experimento-cotas-ml`, commit `ea43252f68f9ac3a1d11b002b760f47c0f8817c8`. Protótipo de diagnóstico, desligado no produto. Na prova sintética, o primeiro palpite acertou 1.250 de 1.400; entre 776 sugestões aceitas pelo filtro, 25 estavam erradas. Não usar essas sugestões para preencher medidas automaticamente.
 
 ## O que o app faz e o que ainda falta
@@ -34,7 +34,12 @@ Objetivo: impor o mínimo de trabalho à pessoa. Importar PDF ou foto cotada, co
 
 - Foram testadas nove referências sintéticas idênticas na base e na candidata, com o Qwen desligado de propósito: SKPs confirmados por leitura do arquivo em **2 → 7** casos. Aprimorou o L, o U completo, o U com uma resposta sobre a largura do braço, o painel trapezoidal e a estante com oito componentes, incluindo quatro alturas diferentes de prateleira.
 - Dois controles continuaram sem exportação: balcão em U feito de dois módulos e curvo com furo fechado. Não confundir bloqueio seguro com suporte a esses móveis, nem o teste determinístico com desempenho do Qwen.
-- Na primeira rodada isolada, 94 passaram e 8 foram pulados. Depois, no Windows pessoal, **77 passaram e 3 foram pulados**; a candidata foi compilada e abriu em uma pasta separada, sem substituir a 0.6.15. O SKP da estante de oito peças e o do tampo em U foram abertos no SketchUp 2025. A estante preservou as quatro prateleiras e o tampo manteve o recorte, mas ainda mostra linhas de triangulação na face. Próximo ajuste visual: limpar essas linhas sem preencher o recorte. Para repetir: `python complex_reference_suite.py` e `python -m unittest -v test_advanced_panel`. O pico de 221 MiB se refere à bateria local sem Qwen, não à versão com IA.
+- Na primeira rodada isolada, 94 passaram e 8 foram pulados. Depois, no Windows pessoal, **77 passaram e 3 foram pulados**; a candidata foi compilada e abriu em uma pasta separada, sem substituir a 0.6.15. O SKP da estante de oito peças e o do tampo em U foram abertos no SketchUp 2025. A estante preservou as quatro prateleiras e o tampo manteve o recorte, mas ainda mostra linhas de triangulação na face. A rodada seguinte corrigiu essas linhas sem preencher o recorte. Para repetir: `python complex_reference_suite.py` e `python -m unittest -v test_advanced_panel`. O pico de 221 MiB se refere à bateria local sem Qwen, não à versão com IA.
+
+## Correção do SKP de recortes em U e L
+
+- Cada lado largo do tampo virou uma face única no SKP; DXF/STL continuam com a malha anterior. O teste confere somente as arestas necessárias, o contorno e área das duas faces e as normais nos três planos, nos dois formatos de SKP.
+- Windows pessoal de 8 GB, sem Qwen: **144 testes passaram e 6 ficaram de fora**. O roteiro de interface separado exportou o tampo em U após pedir somente a largura do braço direito e uma estante de oito peças. O SKP do tampo exportado pela janela foi aberto no SketchUp 2025: recorte aberto, face sem diagonais e cotas mantidas (184,6 × 100,8 × 2,8 cm). Não houve atualização da instalação 0.6.15. Próximo passo: casos inéditos autorizados e suporte a furos fechados e múltiplos módulos, sem adivinhar cotas. Rodar a bateria automatizada separadamente de roteiros locais que abrem a interface. No PC de 8 GB, executar uma tarefa de teste por vez e não combinar o modelo pesado e o SketchUp.
 
 ## Pacote portátil de avaliação
 
