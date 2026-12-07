@@ -115,12 +115,15 @@ class CaptionPanelTest(unittest.TestCase):
     @unittest.skipUnless(sys.platform == 'win32' or os.environ.get('DISPLAY'), 'Requer tela Tk')
     def test_app_import_shows_only_the_missing_detail_action(self):
         from app import App
-        from test_focused_live_references import pdf, SynchronousWorker
+        from test_focused_live_references import SynchronousWorker
         app = App()
         self.addCleanup(app.destroy)
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'painel-ficticio.pdf'
-            pdf(path, CAPTION.splitlines())
+            with fitz.open() as doc:
+                page=doc.new_page()
+                page.insert_text((60,300),CAPTION)
+                doc.save(path)
             with patch('app.filedialog.askopenfilename', return_value=str(path)), \
                  patch('app.threading.Thread', SynchronousWorker), \
                  patch('app.needs_setup', return_value=False), \

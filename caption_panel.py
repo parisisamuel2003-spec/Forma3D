@@ -13,6 +13,10 @@ _MDF_THICKNESS = re.compile(
     rf'\bmdf\s*(?:com\s+espessura\s*:?\s*(?:de\s+)?|de\s+)?{_FACT}'
     rf'(?![\w.,]|{_SEP}[0-9])'
 )
+_MDF_POSTFIX_THICKNESS = re.compile(
+    rf'\bmdf\b(?:[ \t]+[a-z]+)*(?:[ \t]+\([a-z][a-z .-]{{0,40}}\))?'
+    rf'[ \t]+{_FACT}[ \t]+de[ \t]+espessura\b'
+)
 _EXPLICIT_THICKNESS = re.compile(rf'\bespessura(?:\s+(?:da chapa|do mdf))?\s*(?::|=|de\b)\s*{_FACT}(?![\w.,])')
 _OTHER_GEOMETRY = re.compile(
     r'\b(?:outro\s+painel|paineis|prateleiras?|gaveteiros?|armarios?|estantes?|bancadas?|nichos?|'
@@ -31,7 +35,7 @@ def preview(text, known=None, conflicts=()):
     """Return (partial result, measured axes) or None; never a fabrication model."""
     s = text.split('\nPosições de cotas (0–1000):', 1)[0]
     s = ''.join(c for c in unicodedata.normalize('NFKD', s.casefold()) if not unicodedata.combining(c))
-    if (len(re.findall(r'(?m)^[ \t]*(?:\d{1,2}[.)–-][ \t]*)?painel\b', s)) != 1
+    if (len(re.findall(r'(?m)^[ \t]*(?:\d{1,2}(?:[.)–-][ \t]*|[ \t]+))?painel\b', s)) != 1
             or not re.search(r'\bganchos?\b', s)
             or not re.search(r'\bmdf\b', s) or _OTHER_GEOMETRY.search(s) or conflicts):
         return None
@@ -52,6 +56,7 @@ def preview(text, known=None, conflicts=()):
         return None
     w, h = _mm(w, wu or hu), _mm(h, hu)
     thickness = {_mm(n, u) for n, u in _MDF_THICKNESS.findall(s) if u}
+    thickness.update(_mm(n, u) for n, u in _MDF_POSTFIX_THICKNESS.findall(s) if u)
     for m in _EXPLICIT_THICKNESS.finditer(s):
         n, u = m.groups()
         if u and (thickness or m[0].startswith(('espessura da chapa', 'espessura do mdf'))):

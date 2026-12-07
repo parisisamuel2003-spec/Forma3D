@@ -93,6 +93,18 @@ class SeparatePdfCaptions(TestCase):
                         else:
                             self.assertIsNone(draft)
 
+    def test_numbered_caption_with_finish_and_postfixed_thickness(self):
+        panel = '01 Painel: 152 cm x 0,86 m (LA) em MDF Cinza (Marca Exemplo) 24 mm de espessura, 8 ganchos'
+        shelf = '02 Estantes: 1,34 m x 2,05 m x 0,51 m, em MDF Branco de 29 mm'
+        pic, text = self.load(panel)
+        result = self.read(pic, text)
+        self.assertEqual(result['visual_draft']['model']['overall_mm'], [1520,24,860])
+        pic, text = self.load(panel, shelf, pos=(40,470))
+        entries = self.read(pic, text)['pdf_caption_items']
+        self.assertEqual(len(entries), 2)
+        self.assertEqual(entries[0]['draft']['model']['overall_mm'], [1520,24,860])
+        self.assertIsNone(entries[1]['draft'])
+
     def test_rotated_coordinates_not_used(self):
         im, _ = self.load(FIRST, OTHER, rotate=90)
         self.assertNotIn('forma3d_catalog_items', im.info)

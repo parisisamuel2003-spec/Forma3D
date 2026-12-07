@@ -66,7 +66,7 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - A candidata nesta branch ganhou `caption_panel.py` e um caminho antes do OCR/Qwen em `vision.py`. Para um painel de MDF com ganchos em PDF com texto nativo, uma legenda com par de cotas explicitamente na ordem largura × altura e espessura declarada dá a prévia do volume da chapa. Não deduzir contorno, furação, posição ou geometria dos ganchos. A prévia parcial bloqueia a exportação e oferece uma única ação para adicionar a vista cotada dos ganchos.
 - O atalho recusa legenda ambígua, cotas conflitantes, formato complexo identificado, múltiplos grupos/itens reconhecidos ou texto truncado; a análise anterior continua nesses casos. Ainda não separa automaticamente móveis na mesma folha, não funciona pelo novo caminho em PDF escaneado/foto e não confirma um móvel completo.
 - Prova com 12 PDFs fictícios: 12 volumes parciais com largura, espessura e altura corretas. Importação e análise sem janela: mediana de 8,5 ms no computador de teste Linux; tempo não medido no notebook do usuário. `python -m unittest -v test_caption_panel` cobre importação, cotas conflitantes, milímetros/centímetros/metros, bloqueio de exportação e pedido direcionado. Na bateria sem janela real: 131 passaram, 10 pulados; 17 testes de janela foram excluídos. A janela real precisa ser conferida no Windows.
-- Na última observação do reteste com Qwen 9B, ele ainda estava em construção de peças após 42 minutos, sem prévia nem exportação. O Windows perdeu a conexão antes da nova leitura. Não tratar a desconexão como falha confirmada do Qwen nem como geração concluída. Na reconexão, verificar o estado antes de reiniciar. A instalação estável 0.6.15 não foi alterada.
+- Na última observação do reteste com Qwen 9B, ele ainda estava em construção de peças após 42 minutos, sem prévia nem exportação. A conexão caiu antes da nova leitura, mas, quando voltou, a própria janela confirmou o erro de tempo limite, sem modelo. A instalação estável 0.6.15 não foi alterada.
 - Retomar pelo mesmo recorte autorizado no Windows, sem enviá-lo ao repositório. Comparar estágio, cotas, tempo até mostrar a chapa e se a exportação parcial é bloqueada; só depois trabalhar na separação das legendas de vários móveis numa folha e no detalhamento com vistas adicionais.
 
 ## Vários móveis na mesma folha
@@ -80,6 +80,12 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 
 - A via de legenda agora considera só a região do item, inclusive se apenas um título for reconhecido. Se as duas colunas caírem no mesmo bloco do PDF, só separam se suas linhas tiverem regiões horizontais distintas. Não encontrar a espessura na legenda do próprio painel continua sendo informação faltante.
 - O controle de regressão gerou oito combinações: vizinho conhecido/desconhecido, ordem de inserção do texto normal/invertida, e chapa sem/com espessura própria. Nenhuma pegou a espessura do vizinho; as quatro resolvíveis deram somente prévia parcial, bloqueada para exportação. Ainda falta conferir a leitura com o PDF autorizado no notebook.
+
+## Conferência da candidata no Windows pessoal
+
+- A leitura por legenda foi adaptada para títulos numerados e notas de espessura após o acabamento e o fabricante do MDF. A amostra de regressão no código é fictícia; o PDF real e suas medidas ficam só no notebook.
+- No PC de 8 GB, o PDF real recortado exibiu o volume parcial correto da chapa. A página inteira também separou o painel e o item vizinho; escolher outro item apagou a prévia anterior. A segunda página listou dois gaveteiros, sem gerar geometria; a terceira não entrou no atalho. Importação e análise no recorte: cerca de 0,05 s nesta única medição, sem Qwen nem OCR, antes de renderizar a janela.
+- A interface Tk foi exercitada no Windows com o recorte e a página completa: prévia presente, exportação parcial bloqueada e nenhuma solicitação para baixar a IA. O arquivo instalado da versão estável 0.6.15 permaneceu intacto. Bateria Windows: 162 passaram, 5 pulados. Um roteiro local legado foi excluído por não ser teste unitário. O próximo passo em código é diferenciar gaveteiros na lista e extrair suas cotas externas explícitas sem atribuir dimensões internas ou posições de gavetas.
 
 ## Como provar que o pacote roda offline
 

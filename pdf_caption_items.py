@@ -9,8 +9,8 @@ from labelled_dimensions import extract, normalized
 # Match headings, not sentences talking about an interior part. This is an
 # intentionally small vocabulary; other layouts still use the standard route.
 _TITLE = re.compile(
-    r'^(?:\d{1,2}[.)–-]\s*)?(painel(?! (?:frontal|traseiro|lateral)\b)|'
-    r'armario|gaveteiro|estante|balcao|bancada|mesa|roupeiro|gabinete|suporte (?:de|para) monitor)\b'
+    r'^(?:\d{1,2}(?:[.)–-][ \t]*|[ \t]+))?(painel(?! (?:frontal|traseiro|lateral)\b)|'
+    r'armario|gaveteiro|estantes?|balcao|bancada|mesa|roupeiro|gabinete|suporte (?:de|para) monitor)\b'
 )
 _NUMBER_OR_COTA = re.compile(r'\d|\b(?:altura|largura|profundidade|espessura|mdf)\b')
 
