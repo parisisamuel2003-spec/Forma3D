@@ -141,7 +141,8 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 ## Piloto físico de cotas em linhas
 
 - [Pranchas e roteiro](test_fixtures/piloto_foto_cotada/README.md): três painéis fictícios imprimíveis, sem legenda de dimensões, com caso completo, sem espessura e com largura em conflito. Compare fotos de frente e inclinadas, mantendo o gabarito fora do aplicativo; abra e meça no SketchUp os SKPs esperados.
-- Material preparado sem o Dell, com conferência estática dos rótulos contra o gabarito. Impressão, captura física, importação e SKP ainda não executados; sem alterações na candidata executável ou na instalação 0.6.15.
+- Material preparado sem o Dell, com conferência estática dos rótulos contra o gabarito. Impressão, captura física e SKP ainda não executados; sem alterações na candidata executável ou na instalação 0.6.15.
+- No Dell, converti o desenho para três PDFs vetoriais e três PNGs de controle com as cotas nas linhas. As **6 entradas** chegaram ao caminho da IA no código atual (modelo bloqueado de propósito nesta prova, portanto não foi medido se ele conseguiria completar). Nos PDFs o texto preservou os números; nos PNGs, o OCR não preservou todas as cotas, incluindo a altura girada. Não se gerou SKP nem se mediu a segurança da IA no caso conflitante. O leitor de vetores existente exige outra disposição de vistas e unidade junto a cada número. Próxima correção: tratar unidade global e ligar o texto à linha e à vista, sem adivinhar eixo ou valor. Repetir com `python test_fixtures/piloto_foto_cotada/controle_digital.py` antes de usar fotos físicas.
 
 ## Como provar que o pacote roda offline
 
