@@ -6,7 +6,7 @@ from runtime import endpoint, MODEL, app_root
 from cabinet import FIELDS as CABINET_FIELDS, preview as cabinet_preview
 from visual_draft import provisional
 from single_panel import explicit as panel_explicit, weak_axes as panel_weak_axes, model as panel_model, Q as PANEL_DEPTH_QUESTION
-from geometry_evidence import identify as identify_footprint, check_footprint
+from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
 from technical_base import analysis_context
 from labelled_dimensions import extract as labelled_dimensions, panel_thicknesses, back_panel, catalogue_features
@@ -277,6 +277,11 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         if (result:=parts_preview(plan,dims,session)) is not None:
             notify('5/5 • Atualizando só as peças medidas')
             return result
+    if session.get('single_l_context') and not (manual_cabinet or extra_views or dimensions_entered):
+        previous_foot, previous_sources, previous_axes=session['single_l_context']
+        if plan:=single_l_slab(previous_foot, previous_sources, previous_axes, instructions):
+            notify('5/5 • Contorno em L montado com a cota confirmada')
+            return parts_preview(plan,previous_axes,session)
     footprint=identify_footprint(session['shape_sources']+[instructions]) if 'shape_sources' in session else session.get('footprint')
     warning=session.get('ocr_warning','')
     if 'facts' in session and 'image' in session:
@@ -359,6 +364,8 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         if on_preview and extracted_draft: on_preview(extracted_draft)
         if footprint and footprint.missing_side and not manual_cabinet and not instructions.strip():
             question=footprint.question()
+            if len(labelled)==3 and len(early)==3 and not (label_conflicts or waiting or user_values):
+                session['single_l_context']=(footprint,sources,early)
             session.update(questions=[question],dimension_evidence=early)
             return {'unit':'mm','questions':[question],'warnings':[footprint.why()],
                     'overall_mm':[],'pieces':[],
@@ -368,6 +375,8 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             # Only exact text cotas are used here. Cross-view scale estimates must
             # not be silently promoted to a measured part or export.
             plan=plan_l(sources,early,session.get('part_answers'))
+            if plan is None and len(labelled)==3 and not (label_conflicts or user_values or instructions.strip()):
+                plan=single_l_slab(footprint,sources,early)
             if plan is None and len(labelled)==3 and not user_values and not instructions.strip():
                 plan=atendimento_counter(sources,early,session.get('part_answers')) or catalog_parts(sources,early)
             if plan is not None:

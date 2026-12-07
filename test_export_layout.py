@@ -30,13 +30,18 @@ class ExportLayoutTest(unittest.TestCase):
                              app.winfo_rooty() + app.winfo_height())
         self.assertGreater(app.canvas.winfo_height(), 60)
         self.assertGreater(app.details.body.winfo_height(), app.details.canvas.winfo_height())
-        self.assertTrue(app.resume_btn.winfo_ismapped())
-        self.assertEqual(app.resume_btn.master,app.details_actions)
-        pos=app.resume_btn.winfo_rooty()
+        self.assertIsNone(app.resume_btn)
+        self.assertEqual(app.cabinet_inputs, {})
+        edit_button = app.preview_btn
+        self.assertIsNotNone(edit_button)
+        self.assertTrue(edit_button.winfo_ismapped())
+        self.assertEqual(edit_button.master, app.details_actions)
+        pos = edit_button.winfo_rooty()
         app.details.canvas.yview_moveto(1)
         app.update()
-        self.assertEqual(app.resume_btn.winfo_rooty(),pos)
-        self.assertLessEqual(pos+app.resume_btn.winfo_height(),app.winfo_rooty()+app.winfo_height())
+        self.assertEqual(edit_button.winfo_rooty(), pos)
+        self.assertLessEqual(pos + edit_button.winfo_height(),
+                             app.winfo_rooty() + app.winfo_height())
 
         with tempfile.TemporaryDirectory() as temp, \
              patch("app.filedialog.askdirectory", return_value=temp), \
@@ -49,6 +54,24 @@ class ExportLayoutTest(unittest.TestCase):
             self.assertGreater(skp_path.stat().st_size, 0)
             parsed = SkpFile.open(skp_path).parse()
             self.assertEqual(len(parsed.root.instances), len(app.parts))
+
+        edit_button.invoke()
+        app.update()
+        self.assertGreater(len(app.cabinet_inputs), 1)
+        self.assertTrue(app.resume_btn.winfo_ismapped())
+        self.assertEqual(app.resume_btn.master, app.details_actions)
+
+    def test_incomplete_cabinet_shows_only_the_missing_cota(self):
+        app = App()
+        self.addCleanup(app.destroy)
+        app.geometry("920x680+0+0")
+        app.show_cabinet({"fields": {"largura_mm": 1100, "altura_mm": 600},
+                          "missing": ["profundidade_mm"]})
+        app.update()
+        self.assertEqual(list(app.cabinet_inputs), ["profundidade_mm"])
+        self.assertIsNone(app.preview_btn)
+        self.assertTrue(app.resume_btn.winfo_ismapped())
+        self.assertEqual(app.resume_btn.master, app.details_actions)
 
     def test_round_preview_is_large_on_short_screen(self):
         from round_table import manual_round_table

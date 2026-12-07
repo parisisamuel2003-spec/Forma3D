@@ -119,3 +119,43 @@ def check_footprint(foot,parts,axes):
         # Do not approve an arbitrary concavity just because it looks L/U.
         if expected is not None and same_outline(pts,expected): return True
     return False
+
+
+def single_l_slab(foot, texts, axes, reply=''):
+    """Build only a single planar L slab with independent, explicit cotas."""
+    if not foot or foot.kind!='l':
+        return None
+    w,d,h=(axes.get(k) for k in ('largura_mm','profundidade_mm','altura_mm'))
+    if not all(isinstance(v,(float,int)) and 0<v<15000 for v in (w,d,h)):
+        return None
+    texts=[normalized(t.split('\nPosições de cotas',1)[0][:5000]) for t in texts]
+    if any(re.search(r'\b(?:dois tampos|dois modulos|retorno independente|pes|apoios|gavetas|furos?|vazad\w*|arco|curv\w*)\b',t) for t in texts):
+        return None
+    ts={millimetres(m[1],m[2]) for t in texts for m in re.finditer(
+        r'(?m)^\s*espessura da chapa\s*:\s*(\d+(?:[.,]\d+)?)\s*(mm|cm|m)\b',t)}
+    if len(ts)!=1:
+        return None
+    thickness=next(iter(ts))
+    if not (0<thickness<=100 and abs(h-thickness)<=.01):
+        return None
+    if foot.missing_side:
+        from dataclasses import replace
+        if foot.return_side!=('direita' if foot.missing_side=='direito' else 'esquerda'):
+            return None
+        prefix=foot.question()+':'
+        values=set()
+        for line in reply.splitlines():
+            if line.strip().startswith(prefix):
+                m=re.fullmatch(r'(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?',line.strip()[len(prefix):].strip(),re.I)
+                if m: values.add(millimetres(m[1],(m[2] or 'mm').lower()))
+        if len(values)!=1:
+            return None
+        side='right' if foot.missing_side=='direito' else 'left'
+        foot=replace(foot,missing_side=None,**{side:next(iter(values))})
+    points=expected_profile(foot,w,d)
+    if points is None:
+        return None
+    return [{'name':'Chapa com contorno em L','shape':'profile','origin_mm':[0,0,0],
+             'size_mm':[w,d,thickness],'profile':{'plane':'xy','points_mm':points}}],[],[
+             'Contorno construído pelas cotas externas, profundidade da faixa traseira e largura do retorno.',
+             'Prévia da chapa única. Apoios e ferragens não estão incluídos.']

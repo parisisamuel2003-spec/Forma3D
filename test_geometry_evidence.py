@@ -97,3 +97,28 @@ class ShapeEvidence(unittest.TestCase):
             a.export()
             error.assert_called_once()
             self.assertIn('não pode ser exportada',error.call_args.args[0])
+
+
+class ExplicitLSlabTest(unittest.TestCase):
+    def test_resume_uses_only_valid_right_arm_cota(self):
+        from geometry_evidence import Footprint, single_l_slab
+        f=Footprint('l', depth=340, missing_side='direito', return_side='direita')
+        axes=dict(largura_mm=1532, profundidade_mm=889, altura_mm=34)
+        src=['Bancada em L\nEspessura da chapa: 34 mm']
+        self.assertIsNone(single_l_slab(f,src,axes))
+        self.assertIsNone(single_l_slab(f,src,axes,f.question()+': 1600 mm'))
+        self.assertIsNone(single_l_slab(f,src+['Espessura da chapa: 33 mm'],axes,f.question()+': 515 mm'))
+        self.assertIsNone(single_l_slab(f,src+['Dois tampos'],axes,f.question()+': 515 mm'))
+        self.assertIsNone(single_l_slab(f,src,{**axes,'altura_mm':730},f.question()+': 515 mm'))
+        pieces,questions,_=single_l_slab(f,src,axes,f.question()+': 51,5 cm')
+        self.assertEqual(questions,[])
+        self.assertEqual(pieces[0]['profile']['points_mm'],
+                         [(0,549),(1017,549),(1017,0),(1532,0),(1532,889),(0,889)])
+
+    def test_complete_left_return_preserves_orientation(self):
+        from geometry_evidence import Footprint, single_l_slab
+        f=Footprint('l',depth=210,left=370,return_side='esquerda')
+        axes=dict(largura_mm=1513,profundidade_mm=772,altura_mm=32)
+        p,_,_=single_l_slab(f,['Tampo em L\nEspessura da chapa: 32 mm'],axes)
+        self.assertEqual(p[0]['profile']['points_mm'],
+                         [(0,0),(370,0),(370,562),(1513,562),(1513,772),(0,772)])
