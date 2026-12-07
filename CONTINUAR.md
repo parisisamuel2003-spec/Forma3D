@@ -2,6 +2,16 @@
 
 Última conferência: 07/12/2026. Este arquivo é o ponto de retomada do projeto. Não depende de uma conversa anterior.
 
+## O aplicativo e seu intuito
+
+**Descrição:** ferramenta de Windows para arquitetos, projetistas de móveis e marceneiros. Recebe uma imagem ou um PDF com as vistas e as cotas de um móvel, interpreta as medidas e monta uma prévia 3D. O objetivo é exportar a estrutura em componentes separados e editáveis no SketchUp (SKP), com DXF como formato complementar; não apenas entregar uma imagem, um bloco único ou uma malha que se pareça com o móvel.
+
+**Problema que resolve:** ao receber um desenho técnico, a pessoa não deveria precisar digitar tudo de novo nem reconstruir manualmente o que já está cotado. Quando o desenho é suficiente, o fluxo desejado é **selecionar a referência → conferir a prévia → abrir o 3D no SketchUp**. Quando falta informação, o Forma3D deve reaproveitar o que já leu, calcular o que puder provar e pedir **só a cota ou a vista que falta**, de preferência marcando a região certa no desenho.
+
+**Princípios do produto:** processamento offline por padrão; rapidez em PCs com 8 GB de RAM; leitura direta e geometria primeiro, IA local só onde fizer diferença. Cotas confirmadas, deduzidas e estimadas não são a mesma coisa. O app não deve inventar medidas ocultas nem liberar uma prévia incompleta como desenho de fabricação.
+
+**Escopo:** o foco atual é tornar o fluxo Windows → SketchUp confiável com desenhos reais de marcenaria. A ambição é ampliar para conjuntos, curvas e formas mais difíceis, mas suporte a móveis arbitrários, exportação nativa em DWG e uma versão Android pronta para uso não fazem parte da entrega atual.
+
 ## Ponto de partida
 
 - **Instalado e conferido no Windows:** 0.6.15, branch `forma3d-0615-tampo-curvo-local`, código `d2ad8f8c55c4144a9aacc8957e31cdcac1c943f7`. O tampo semicircular foi exportado da instalação real e aberto no SketchUp 2025 como um componente editável. A versão 0.6.13 e a sessão anterior estão guardadas para retorno.
@@ -16,7 +26,7 @@ Objetivo: impor o mínimo de trabalho à pessoa. Importar PDF ou foto cotada, co
 - `vision.py`: PDF/OCR, evidências, cache por referência e uso do Qwen quando necessário.
 - `native_panel.py`: leitura vetorial conservadora de uma chapa retangular em duas vistas. Se falta uma cota, destaca a vista correspondente, pede só aquela medida e retoma sem reler a referência.
 - `engine.py` e `profile_geometry.py`: validação geométrica e exportação. A prévia de tampo semicircular não significa suporte a curvas livres ou a móveis complexos completos.
-- Última rodada da candidata em Windows: **72 passaram e 3 não rodaram**. Num PDF sintético, uma pergunta sobre profundidade levou ao SKP de 1240 × 567 × 24 mm. Num único rastrinho sintético com bastante margem branca, OCR de 0,278 s para 0,065 s. Não generalizar esses tempos para projetos reais.
+- Última rodada da candidata em Windows: **72 passaram e 3 não rodaram**. Num PDF sintético, uma pergunta sobre profundidade levou ao SKP de 1240 × 567 × 24 mm. Num único raster sintético com bastante margem branca, OCR de 0,278 s para 0,065 s. Não generalizar esses tempos para projetos reais.
 - Não tratar estimativa, sugestão de ML ou caixa envolvente como medida confirmada. Cancelar o atalho se houver conflito ou a peça não for reconhecida; nunca liberar um modelo incompleto como técnico.
 
 ## Próxima rodada
@@ -26,7 +36,7 @@ Objetivo: impor o mínimo de trabalho à pessoa. Importar PDF ou foto cotada, co
 3. Só depois gerar e experimentar a atualização no Windows. Manter um retorno para a última versão estável; preservar modelo local, OCR e projetos. Limpar apenas instaladores antigos de teste após validar a atualização.
 4. A cota de armazenamento do GitHub Actions já atingiu 100%. Preferir testes e compilação locais; não disparar compilação hospedada, enviar novos instaladores ao Actions ou mudar cobrança sem autorização.
 
-## Teste reproducível de partida
+## Teste reproduzível de partida
 
 Em ambiente Python 3.12 isolado, instalar `requirements.txt` e `openskp==1.8.0`. Usar os dados de OCR português/inglês da instalação para testes reais e rodar no Windows para os testes da interface:
 
