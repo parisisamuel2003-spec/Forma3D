@@ -15,6 +15,12 @@ from round_table import MANUAL_FIELDS as TABLE_FIELDS, manual_round_table
 from export_files import free_stem, write_new_file
 
 
+def caption_route(image, *, edited=False, extra=()):
+    info=getattr(image,'info',None)
+    return isinstance(info,dict) and bool(info.get('forma3d_catalog_items') or
+                                          (info.get('forma3d_caption_ready') and not (edited or extra)))
+
+
 class ScrollFrame(ttk.Frame):
     """Bounded form area with focus-driven scrolling for keyboard users."""
     def __init__(self, parent, *, height):
@@ -248,7 +254,7 @@ class App(tk.Tk):
             if self.reference_options.winfo_manager(): self.toggle_reference_options()
             if self.manual_panel.winfo_manager(): self.toggle_manual()
             self.path=f; self.page.set('1'); self.refresh_reference()
-            if self.im is not None and self.auto_generate.get() and not needs_setup(): self.run_ai()
+            if self.im is not None and self.auto_generate.get() and (caption_route(self.im) or not needs_setup()): self.run_ai()
     def add_views(self):
         if self.busy: return self.error('Aguarde a análise atual antes de adicionar outras vistas.')
         if self.im is None: return self.error('Selecione a vista principal primeiro.')
@@ -306,6 +312,36 @@ class App(tk.Tk):
     def show_detail_actions(self, height):
         self.details.canvas.configure(height=height)
         self.details_actions.pack(side='bottom',fill='x',before=self.details)
+
+    def show_pdf_caption_items(self, items, revision):
+        self.clear_questions()
+        self.clear_model()
+        self.show_detail_actions(124)
+        ttk.Label(self.questions_panel,text='Mais de um móvel nesta página',
+                  style='Section.TLabel').pack(anchor='w')
+        labels=[f"{i}. {entry['label']}" for i,entry in enumerate(items,1)]
+        menu=ttk.Combobox(self.questions_panel,values=labels,state='readonly',width=43)
+        menu.set('Escolha o móvel para conferir')
+        menu.pack(fill='x',pady=(4,0))
+        def selected(_event):
+            if revision!=self.analysis_revision or self.busy:return
+            index=menu.current()
+            if not 0<=index<len(items):return
+            entry=items[index]
+            self.reference_focus(entry['focus'])
+            if draft:=entry['draft']:
+                self.show_visual_draft(draft,revision)
+                self.status.set('Prévia parcial • chapa pelas cotas da legenda')
+                self.note('Ganchos sem cotas. Para detalhar, importe o desenho cotado só deste painel.')
+            else:
+                self.clear_model()
+                self.status.set('Prévia ainda não disponível para este móvel.')
+                self.note('Importe uma página ou imagem cotada só deste móvel.')
+        menu.bind('<<ComboboxSelected>>',selected)
+        self.ai_btn.configure(text='Listar móveis')
+        self.status.set('Selecione um móvel. As cotas da página não serão misturadas.')
+        self.note('A lista é formada pelas legendas. Só há prévia quando as cotas do item estão claras.')
+        self.progress_finish('questions')
 
     def show_round_refinement(self, form):
         self.clear_questions()
@@ -440,17 +476,20 @@ class App(tk.Tk):
             new_values.update(parsed)
         except ValueError as e: return self.error(e)
         manual=self.cabinet_mode
+        instructions=self.instructions.get('1.0','end').strip()
+        caption=not manual and caption_route(
+            self.im, edited=bool(user_dimensions or new_values or raw or instructions), extra=self.extra_views)
         if self.im is None and not manual:return self.error('Selecione uma imagem ou PDF primeiro.')
         if manual:
             new_values={**self.ai_session.get('manual_fields',{}),**user_dimensions,**new_values}
             if any(k not in new_values for k in ('largura_mm','altura_mm','profundidade_mm')):
                 return self.error('Para a prévia de armário, informe largura, altura e profundidade total.')
-        elif (self.cabinet_inputs or self.answers or self.ai_session.get('questions')) and not (new_values or reply or user_dimensions):
+        elif not caption and (self.cabinet_inputs or self.answers or self.ai_session.get('questions')) and not (new_values or reply or user_dimensions):
             return self.error('Preencha ao menos uma resposta ou cota antes de continuar. A análise anterior foi preservada.')
-        setup=not(manual or self.cabinet_inputs or self.ai_session.get('part_sources')) and needs_setup()
+        setup=not(caption or manual or self.cabinet_inputs or self.ai_session.get('part_sources')) and needs_setup()
         if setup and not messagebox.askyesno('Preparação inicial','O Forma3D precisa baixar o motor e o modelo de IA uma única vez (vários GB). Reserve espaço livre e mantenha a internet ligada. Depois disso, a análise funciona offline e as referências ficam neste computador. Iniciar preparação?'): return
         im=self.im.copy() if self.im is not None else None
-        text=getattr(self,'text',''); ins=self.instructions.get('1.0','end').strip()
+        text=getattr(self,'text',''); ins=instructions
         session=dict(self.ai_session)
         session['part_answers']={**session.get('part_answers',{}),**part_values}
         if manual and self.preview_meta and not session.get('facts'):
@@ -502,6 +541,9 @@ class App(tk.Tk):
             self.reference_focus(data.get('reference_focus') if questions else None)
             previous_questions=self.ai_session.get('questions') or []
             self.ai_session=session
+            if items:=data.get('pdf_caption_items'):
+                self.show_pdf_caption_items(items,revision)
+                return
             meta=data.get('cabinet_preview')
             if round_form:=data.get('round_table_form'):
                 self.show_round_refinement(round_form)

@@ -69,6 +69,13 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - Na última observação do reteste com Qwen 9B, ele ainda estava em construção de peças após 42 minutos, sem prévia nem exportação. O Windows perdeu a conexão antes da nova leitura. Não tratar a desconexão como falha confirmada do Qwen nem como geração concluída. Na reconexão, verificar o estado antes de reiniciar. A instalação estável 0.6.15 não foi alterada.
 - Retomar pelo mesmo recorte autorizado no Windows, sem enviá-lo ao repositório. Comparar estágio, cotas, tempo até mostrar a chapa e se a exportação parcial é bloqueada; só depois trabalhar na separação das legendas de vários móveis numa folha e no detalhamento com vistas adicionais.
 
+## Vários móveis na mesma folha
+
+- Candidata separa os títulos de móveis em blocos do PDF com texto nativo. Se houver vários títulos conhecidos, mostra uma lista e realça a legenda selecionada, sem juntar cotas ou pedir que a pessoa preencha um formulário.
+- Só o volume do painel de MDF com legenda completa tem prévia nesta etapa. Gaveteiros e outros móveis podem aparecer na lista sem prévia; se os títulos estiverem no mesmo bloco, os blocos se sobrepuserem ou faltar cota, não atribuir geometria automaticamente. Não recorta imagens nem lê páginas escaneadas por este caminho; PDF girado mantém o fluxo anterior. Todas as prévias parciais seguem sem exportação técnica.
+- A leitura direta e a lista podem abrir sem instalação do Ollama/Qwen, no fluxo de importação automática. Os demais caminhos do motor de visão não mudaram.
+- Com `python -m unittest -v test_pdf_caption_items test_caption_panel`, foram conferidos dois painéis lado a lado e empilhados, combinação painel + gaveteiro, bloqueio de espessura emprestada, seleção e ativação sem perguntar pela IA. Bateria Linux sem janela real: 138 aprovados, 10 pulados, outros 17 testes de janela excluídos. Não é teste visual no Windows. Repetir com material autorizado no notebook antes de alterar a 0.6.15.
+
 ## Próxima rodada
 
 **IA intérprete:** manter Qwen 9B como candidato principal para o público-alvo com 16 GB (não é um mínimo comprovado). Comparar no mesmo corpus com Qwen 4B, opção leve para desenvolvimento, sem forçar o produto a caber no PC atual de 8 GB. Medir erros silenciosos, latência e pico de RAM com o SketchUp aberto.

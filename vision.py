@@ -10,6 +10,7 @@ import semicircular_panel
 import native_panel
 import advanced_panel
 import caption_panel
+import pdf_caption_items
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
 from technical_base import analysis_context
@@ -39,7 +40,14 @@ def load_reference(path,page=0):
             im=Image.frombytes('RGB',(pix.width,pix.height),pix.samples)
             im.info['forma3d_reference_id']=uuid.uuid4()
             if proof: im.info['forma3d_native_panel']=proof
-            im.info['forma3d_complete_pdf_text']=bool(native_text.strip()) and len(full_text)<=3000
+            # Evidence is attached to this exact rasterized native page.
+            if native_text.strip() and len(full_text)<=3000:
+                if separated:=pdf_caption_items.items(pg):
+                    im.info['forma3d_catalog_items']=separated
+                else:
+                    known,conflicts,_=labelled_dimensions([native_text])
+                    if ready:=caption_panel.preview(native_text,known,conflicts):
+                        im.info['forma3d_caption_ready']=ready
             # A scan without a text layer must take the same OCR path as an image.
             text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
             return im,text,len(doc)
@@ -259,6 +267,16 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         return cabinet_preview({}, session.get('cabinet_base',{}), cabinet_answers, manual=True,
                                source_tiers=session.get('cabinet_base_sources',{}))
     dimensions_entered=bool(user_dimensions or cabinet_answers)
+    if im is not None and not manual_cabinet:
+        if separated:=im.info.get('forma3d_catalog_items'):
+            notify('5/5 • Legendas separadas por móvel')
+            return pdf_caption_items.choose(separated)
+        if (not (extra_views or dimensions_entered or instructions.strip())
+                and (caption:=im.info.get('forma3d_caption_ready'))):
+            result,axes=caption
+            session.update(questions=result['questions'],dimension_evidence=axes)
+            notify('5/5 • Prévia da chapa pelas cotas da legenda')
+            return result
     if im is not None and not (manual_cabinet or extra_views or user_dimensions):
         proof=im.info.get('forma3d_native_panel')
         if isinstance(proof,dict) and (not instructions.strip() or session.get('native_panel_active')):
@@ -267,15 +285,6 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                 session['questions']=direct['questions']
                 notify('5/5 • Cotas conferidas nas linhas do PDF, sem carregar a IA')
                 return direct
-    if (im is not None and im.info.get('forma3d_complete_pdf_text') and
-            not (manual_cabinet or extra_views or dimensions_entered or instructions.strip())):
-        caption_text=text.split('\nPosições de cotas (0–1000):',1)[0]
-        known,conflicts,_=labelled_dimensions([caption_text])
-        if caption:=caption_panel.preview(caption_text,known,conflicts):
-            result,axes=caption
-            session.update(questions=result['questions'],dimension_evidence=axes)
-            notify('5/5 • Prévia da chapa pelas cotas da legenda')
-            return result
     if 'semicircle_axes' in session and not (manual_cabinet or extra_views or user_dimensions):
         axes=semicircular_panel.answer(session['semicircle_axes'],instructions)
         if result:=semicircular_panel.model(axes):

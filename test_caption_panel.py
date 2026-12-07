@@ -67,7 +67,7 @@ class CaptionPanelTest(unittest.TestCase):
             picture, text, pages = load_reference(path)
             self.assertEqual(pages, 1)
             self.assertIn('Posições de cotas', text)
-            self.assertTrue(picture.info['forma3d_complete_pdf_text'])
+            self.assertTrue(picture.info['forma3d_caption_ready'])
             progress = []
             session = {}
             with patch('vision._chat', side_effect=AssertionError('Qwen must not run')), \
@@ -81,7 +81,7 @@ class CaptionPanelTest(unittest.TestCase):
     def test_uncertified_or_truncated_text_and_extra_views_do_not_shortcut(self):
         pic = Image.new('RGB', (50, 50), 'white')
         for full, extra in ((False, []), (True, [(pic.copy(), '')])):
-            pic.info['forma3d_complete_pdf_text'] = full
+            pic.info['forma3d_caption_ready'] = preview(CAPTION) if full else None
             with patch('vision.cached_reference_ocr', return_value=''), \
                  patch('vision.read_view', side_effect=RuntimeError('roteia para a análise normal')) as evidence:
                 with self.assertRaisesRegex(ValueError if extra else RuntimeError, 'interpretar as vistas' if extra else 'análise normal'):
