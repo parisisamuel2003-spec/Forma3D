@@ -32,7 +32,7 @@ def load_reference(path,page=0):
             full_text=pg.get_text(sort=True)
             native_text=full_text[:3000]
             proof=None
-            if 'vista superior' in native_text.casefold() and 'vista frontal' in native_text.casefold():
+            if 'vista frontal' in native_text.casefold() and any(view in native_text.casefold() for view in ('vista superior','vista lateral')):
                 try: proof=native_panel.extract(pg)
                 except (ValueError,RuntimeError,TypeError,AttributeError): pass
             zoom=min(4,2800/max(pg.rect.width,pg.rect.height))
