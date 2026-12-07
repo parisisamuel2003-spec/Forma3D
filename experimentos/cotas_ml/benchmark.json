@@ -1,0 +1,39 @@
+{
+  "training": 4200,
+  "calibration": {
+    "labeled": 900,
+    "uncertain": 400,
+    "nearest_correct": 428,
+    "rule_correct": 657,
+    "model_top_correct": 810,
+    "accepted": 486,
+    "accepted_correct": 477,
+    "erroneous_unresolved_accepts": 4
+  },
+  "holdout": {
+    "labeled": 1400,
+    "uncertain": 600,
+    "nearest_correct": 633,
+    "rule_correct": 1007,
+    "model_top_correct": 1250,
+    "accepted": 776,
+    "accepted_correct": 751,
+    "erroneous_unresolved_accepts": 16
+  },
+  "wider_shift": {
+    "labeled": 850,
+    "uncertain": 360,
+    "nearest_correct": 392,
+    "rule_correct": 576,
+    "model_top_correct": 746,
+    "accepted": 377,
+    "accepted_correct": 357,
+    "erroneous_unresolved_accepts": 7
+  },
+  "median_ms_per_label": 0.0324,
+  "model_bytes": 742,
+  "threshold": [
+    0.88,
+    0.16000000000000003
+  ]
+}
