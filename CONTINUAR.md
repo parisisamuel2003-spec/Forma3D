@@ -119,6 +119,13 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - Tempo mediano por folha: 8,99 s sem exemplos e 6,70 s com exemplos nesta execução. O mínimo observado de RAM livre durante a rodada foi 1,02 GiB. O ensaio mede leitura assistida por legenda; não mede fotos sem texto, exportação nem produção. O modelo de teste foi baixado para diretório separado; o fluxo de inferência usou somente a porta local.
 - Repetir com `python caderno_ia_ab.py ./caderno ./ab-qwen08 --images --timeout 40`, preparando previamente um Ollama separado na porta local 17798 com o modelo do ensaio. Não instalar o modelo na versão estável. Próxima melhoria: exigir evidência verificável por cota e retirar perguntas cujas respostas já estão na prancha. Comparar com um segundo lote novo antes de incorporar ou treinar a IA.
 
+## Conferir a cota antes de aceitar a resposta da IA
+
+- `cota_confirmada.py` é a camada experimental de evidência para legendas nativas já isoladas por móvel. Confirma o mesmo item, tipo, eixo, unidade e valor; conflito retém só o eixo afetado, sem copiar a cota do móvel ao lado. Preserva as linhas usadas e gera perguntas apenas para eixos sem prova. Não conecta a IA ao gerador 3D nem libera a exportação.
+- Reproduzir o replay sem carregar o modelo: `python caderno_ia_validada.py ./caderno ./ab-qwen08/com.json ./placar-validado.json`. Nas mesmas 12 folhas sintéticas, a filtragem conservou 34/55 acertos e rejeitou os 4 campos incorretos e as 2 invenções; as perguntas extras caíram de 21 para zero. A recomposição só com cotas escritas e verificadas chegou a 55/55 e pediu as 7 cotas necessárias. Isso é regressão no mesmo lote, não validação de móveis arbitrários. Seis testes de conflito, eixo e origem das cotas passaram no Windows.
+- Verificação independente de transferência: as legendas do painel e dos dois gaveteiros do PDF autorizado confirmaram as medidas externas e contagens esperadas no notebook, sem ler/escrever dados do cliente no Git. Não foi possível inferir interiores ausentes. A instalação estável não mudou.
+- Próximo: avaliar em novo lote com disposições gráficas, dimensões em linhas de cota, rasterização/fotos e casos que o app realmente não pode resolver. Só promover ao fluxo do 3D depois de medir erros silenciosos fora dos exemplos atuais.
+
 ## Como provar que o pacote roda offline
 
 - No pacote exato distribuído ao piloto, registrar arquivo e hash, versão do Windows, RAM e tempo. Em sessão de teste isolada sem internet externa e com loopback local, separar os resultados de três verificações: primeira abertura limpa; OCR local até o SKP editável reaberto; uma referência com gabarito que efetivamente aciona o modelo local.
