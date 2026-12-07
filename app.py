@@ -511,6 +511,19 @@ class App(tk.Tk):
                 return
             if questions:
                 if data.get('visual_draft'): self.show_visual_draft(data['visual_draft'],revision)
+                if data.get('caption_refinement'):
+                    self.clear_questions()
+                    self.show_detail_actions(130)
+                    ttk.Label(self.questions_panel,text='Cotas da chapa lidas; ganchos sem cotas',
+                              style='Section.TLabel').pack(anchor='w')
+                    self.preview_btn=ttk.Button(self.details_actions,text='Adicionar vista cotada dos ganchos',
+                                                command=self.add_requested_views,style='Accent.TButton')
+                    self.preview_btn.pack(side='left',pady=(4,0))
+                    self.ai_btn.configure(text='Gerar 3D')
+                    self.status.set('Prévia da chapa disponível. Falta cotar os ganchos.')
+                    self.progress_finish('questions')
+                    self.note('\n'.join(questions+warnings))
+                    return
                 if data.get('shape_refinement') in ('measure','view'):
                     if data['shape_refinement']=='measure':
                         self.show_questions(questions,offer_cabinet=False)

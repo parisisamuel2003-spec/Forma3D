@@ -9,6 +9,7 @@ from single_panel import explicit as panel_explicit, weak_axes as panel_weak_axe
 import semicircular_panel
 import native_panel
 import advanced_panel
+import caption_panel
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
 from technical_base import analysis_context
@@ -27,7 +28,8 @@ def load_reference(path,page=0):
         with fitz.open(path) as doc:
             if not 0<=page<len(doc): raise ValueError('Página inexistente.')
             pg=doc[page]
-            native_text=pg.get_text(sort=True)[:3000]
+            full_text=pg.get_text(sort=True)
+            native_text=full_text[:3000]
             proof=None
             if 'vista superior' in native_text.casefold() and 'vista frontal' in native_text.casefold():
                 try: proof=native_panel.extract(pg)
@@ -37,6 +39,7 @@ def load_reference(path,page=0):
             im=Image.frombytes('RGB',(pix.width,pix.height),pix.samples)
             im.info['forma3d_reference_id']=uuid.uuid4()
             if proof: im.info['forma3d_native_panel']=proof
+            im.info['forma3d_complete_pdf_text']=bool(native_text.strip()) and len(full_text)<=3000
             # A scan without a text layer must take the same OCR path as an image.
             text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
             return im,text,len(doc)
@@ -264,6 +267,15 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                 session['questions']=direct['questions']
                 notify('5/5 • Cotas conferidas nas linhas do PDF, sem carregar a IA')
                 return direct
+    if (im is not None and im.info.get('forma3d_complete_pdf_text') and
+            not (manual_cabinet or extra_views or dimensions_entered or instructions.strip())):
+        caption_text=text.split('\nPosições de cotas (0–1000):',1)[0]
+        known,conflicts,_=labelled_dimensions([caption_text])
+        if caption:=caption_panel.preview(caption_text,known,conflicts):
+            result,axes=caption
+            session.update(questions=result['questions'],dimension_evidence=axes)
+            notify('5/5 • Prévia da chapa pelas cotas da legenda')
+            return result
     if 'semicircle_axes' in session and not (manual_cabinet or extra_views or user_dimensions):
         axes=semicircular_panel.answer(session['semicircle_axes'],instructions)
         if result:=semicircular_panel.model(axes):

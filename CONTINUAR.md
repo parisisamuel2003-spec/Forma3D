@@ -61,6 +61,14 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 
 - Reteste local com Qwen 9B na mesma máquina de 8 GB, após fechar as janelas do SketchUp e do Forma3D: análise de um recorte iniciada, RAM disponível 2,19 GiB → 0,27 GiB, motor encerrado preventivamente antes de resposta; nenhum SKP. Após encerrar, 2,74 GiB livres verificados. Testar IA leve separadamente ou 9B em uma máquina de 16 GB; não interpretar a interrupção como erro de reconhecimento do PDF.
 
+## Prévia rápida por legenda de PDF
+
+- A candidata nesta branch ganhou `caption_panel.py` e um caminho antes do OCR/Qwen em `vision.py`. Para um painel de MDF com ganchos em PDF com texto nativo, uma legenda com par de cotas explicitamente na ordem largura × altura e espessura declarada dá a prévia do volume da chapa. Não deduzir contorno, furação, posição ou geometria dos ganchos. A prévia parcial bloqueia a exportação e oferece uma única ação para adicionar a vista cotada dos ganchos.
+- O atalho recusa legenda ambígua, cotas conflitantes, formato complexo identificado, múltiplos grupos/itens reconhecidos ou texto truncado; a análise anterior continua nesses casos. Ainda não separa automaticamente móveis na mesma folha, não funciona pelo novo caminho em PDF escaneado/foto e não confirma um móvel completo.
+- Prova com 12 PDFs fictícios: 12 volumes parciais com largura, espessura e altura corretas. Importação e análise sem janela: mediana de 8,5 ms no computador de teste Linux; tempo não medido no notebook do usuário. `python -m unittest -v test_caption_panel` cobre importação, cotas conflitantes, milímetros/centímetros/metros, bloqueio de exportação e pedido direcionado. Na bateria sem janela real: 131 passaram, 10 pulados; 17 testes de janela foram excluídos. A janela real precisa ser conferida no Windows.
+- Na última observação do reteste com Qwen 9B, ele ainda estava em construção de peças após 42 minutos, sem prévia nem exportação. O Windows perdeu a conexão antes da nova leitura. Não tratar a desconexão como falha confirmada do Qwen nem como geração concluída. Na reconexão, verificar o estado antes de reiniciar. A instalação estável 0.6.15 não foi alterada.
+- Retomar pelo mesmo recorte autorizado no Windows, sem enviá-lo ao repositório. Comparar estágio, cotas, tempo até mostrar a chapa e se a exportação parcial é bloqueada; só depois trabalhar na separação das legendas de vários móveis numa folha e no detalhamento com vistas adicionais.
+
 ## Próxima rodada
 
 **IA intérprete:** manter Qwen 9B como candidato principal para o público-alvo com 16 GB (não é um mínimo comprovado). Comparar no mesmo corpus com Qwen 4B, opção leve para desenvolvimento, sem forçar o produto a caber no PC atual de 8 GB. Medir erros silenciosos, latência e pico de RAM com o SketchUp aberto.
