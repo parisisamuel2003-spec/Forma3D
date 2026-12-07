@@ -5,7 +5,7 @@ from pathlib import Path
 from engine import parse_geometry, skp
 from export_files import free_stem, write_new_file
 
-_NAMES = {'painel': 'Painel', 'gaveteiro': 'Gaveteiro'}
+_NAMES = {'painel': 'Painel', 'gaveteiro': 'Gaveteiro', 'estante':'Estante', 'armario':'Armario'}
 
 
 def reference_box(draft):
@@ -37,12 +37,14 @@ def write_reference_skp(draft, folder):
     if reference is None:
         raise ValueError('Volume de referência não confirmado.')
     source, dims = reference
-    name = f'REFERENCIA APENAS - NAO FABRICAR - {_NAMES[source]}'
+    section = draft.get('reference_section')
+    segment = f'Trecho {section:02d}' if source=='armario' and type(section) is int and 1<=section<=8 else ''
+    name = f'REFERENCIA APENAS - NAO FABRICAR - {_NAMES[source]}' + (f' - {segment}' if segment else '')
     model={'unit':'mm','questions':[],'warnings':[],'overall_mm':list(dims),
            'pieces':[{'name':name,'shape':'box','origin_mm':[0,0,0],'size_mm':list(dims)}]}
     spec, parts, _, _ = parse_geometry(model)
     folder = Path(folder)
-    base = 'Forma3D_REFERENCIA_NAO_FABRICAR_' + _NAMES[source]
+    base = 'Forma3D_REFERENCIA_NAO_FABRICAR_' + _NAMES[source] + (f'_Trecho_{section:02d}' if segment else '')
     suffix = '.skp'
     target = folder / (free_stem(folder,base,[suffix]) + suffix)
     write_new_file(target, lambda path: skp(spec,parts,path))

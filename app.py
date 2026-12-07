@@ -1,5 +1,5 @@
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, simpledialog
 import threading, json, math, time, re
 from pathlib import Path
 from dataclasses import asdict
@@ -14,6 +14,7 @@ from part_recovery import answer_updates
 from round_table import MANUAL_FIELDS as TABLE_FIELDS, manual_round_table
 from export_files import free_stem, write_new_file
 from reference_skp import reference_box, write_reference_skp
+from caption_modules import draft as catalog_volume
 
 
 def caption_route(image, *, edited=False, extra=()):
@@ -320,30 +321,48 @@ class App(tk.Tk):
         self.clear_questions()
         self.clear_model()
         self.show_detail_actions(124)
-        ttk.Label(self.questions_panel,text='Mais de um móvel nesta página',
+        ttk.Label(self.questions_panel,text='Móveis e trechos cotados nesta página',
                   style='Section.TLabel').pack(anchor='w')
         labels=[f"{i}. {entry['label']}" for i,entry in enumerate(items,1)]
         menu=ttk.Combobox(self.questions_panel,values=labels,state='readonly',width=43)
-        menu.set('Escolha o móvel para conferir')
+        menu.set('Escolha o item para conferir')
         menu.pack(fill='x',pady=(4,0))
         export_ref=ttk.Button(self.details_actions,text='Salvar volume de referência (.skp)',
                               command=self.export_reference_volume,state='disabled')
         export_ref.pack(side='left',pady=(4,0))
+        verified={}
+        def confirm_order():
+            index=menu.current()
+            if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
+            vals=items[index].get('axis_order_mm')
+            if not vals:return
+            listed=' × '.join(f'{v:g}' for v in vals)
+            order=simpledialog.askstring('Confirmar ordem das cotas',
+                     f'A legenda indica {listed} mm. Digite as letras na ordem em que as medidas aparecem.\nL = largura, A = altura, P = profundidade. Exemplo: LAP.',parent=self)
+            if order is None or revision!=self.analysis_revision or menu.current()!=index:return
+            draft=catalog_volume('estante',vals,''.join(order.lower().split()))
+            if not draft:return self.error('Informe L, A e P uma vez cada, na ordem da legenda.')
+            verified[index]=draft
+            selected(None)
+        axis_btn=ttk.Button(self.questions_panel,text='Confirmar ordem das cotas',command=confirm_order,state='disabled')
+        axis_btn.pack(anchor='w',pady=(4,0))
         def selected(_event):
             if revision!=self.analysis_revision or self.busy:return
             index=menu.current()
             if not 0<=index<len(items):return
             entry=items[index]
-            export_ref.state(['!disabled' if reference_box(entry['draft']) else 'disabled'])
+            draft=verified.get(index,entry['draft'])
+            export_ref.state(['!disabled' if reference_box(draft) else 'disabled'])
+            axis_btn.state(['!disabled' if entry.get('axis_order_mm') else 'disabled'])
             self.reference_focus(entry['focus'])
-            if draft:=entry['draft']:
+            if draft:
                 self.show_visual_draft(draft,revision)
                 self.status.set(entry.get('status') or 'Prévia parcial • chapa pelas cotas da legenda')
-                self.note(entry.get('note') or 'Ganchos sem cotas. Para detalhar, importe o desenho cotado só deste painel.')
+                self.note(('Ordem das cotas confirmada. Faltam as posições das prateleiras e as peças internas.' if index in verified else entry.get('note')) or 'Ganchos sem cotas. Para detalhar, importe o desenho cotado só deste painel.')
             else:
                 self.clear_model()
                 self.status.set('Prévia ainda não disponível para este móvel.')
-                self.note('Importe uma página ou imagem cotada só deste móvel.')
+                self.note(entry.get('note') or 'Importe uma página ou imagem cotada só deste móvel.')
         menu.bind('<<ComboboxSelected>>',selected)
         self.ai_btn.configure(text='Listar móveis')
         self.status.set('Selecione um móvel. As cotas da página não serão misturadas.')

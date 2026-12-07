@@ -5,6 +5,7 @@ from fitz import TEXT_PRESERVE_LIGATURES, TEXT_PRESERVE_WHITESPACE
 
 import caption_panel
 import caption_drawer
+import caption_modules
 from labelled_dimensions import extract, normalized
 
 # Match headings, not sentences talking about an interior part. This is an
@@ -75,6 +76,11 @@ def inspect(page):
                 chunk = '\n'.join(rows[i:])
                 known, conflicts, _ = extract([chunk])
                 read = caption_panel.preview(chunk, known, conflicts) or caption_drawer.preview(chunk, known, conflicts)
+                if not read:
+                    sections=caption_modules.inspect(chunk, known, conflicts, focus)
+                    if sections:
+                        result.extend(sections)
+                        continue
             if total == 1:
                 return [], read
             detail = read[0].get('caption_detail', {}) if read else {}
