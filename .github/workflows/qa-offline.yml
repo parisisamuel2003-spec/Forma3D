@@ -1,0 +1,72 @@
+name: Forma3D blind geometry coverage
+on:
+  push:
+    branches: [forma3d-qa-cobertura-cega]
+    paths: [qa_blind_geometry.py, .github/workflows/qa-offline.yml]
+permissions:
+  contents: read
+concurrency:
+  group: forma3d-blind-geometry
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [banco, trapezio, furo, curva]
+    env:
+      OLLAMA_NO_CLOUD: '1'
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_NUM_PARALLEL: '1'
+      OLLAMA_MAX_LOADED_MODELS: '1'
+      OLLAMA_VULKAN: '0'
+      MODEL: qwen3.5:9b-q4_K_M
+      QA_CASE: ${{ matrix.case }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -r requirements.txt 'shapely>=2,<3'
+          mkdir -p "$RUNNER_TEMP/forma-ocr" qa-results
+          for lang in por eng; do
+            curl -fLsS --retry 2 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$lang.traineddata" -o "$RUNNER_TEMP/forma-ocr/$lang.traineddata"
+          done
+          echo "FORMA3D_TESSDATA=$RUNNER_TEMP/forma-ocr" >> "$GITHUB_ENV"
+      - name: Provisionar motor local com checksum
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/motor"
+          mkdir -p "$dir"
+          curl -fLsS --retry 2 https://github.com/ollama/ollama/releases/download/v0.40.21/ollama-linux-amd64.tar.zst -o "$dir/ollama.tar.zst"
+          printf '%s  %s\n' cd138f8e33433ad7d5c227859e7dc04f6333e69fb1ad1729da5d972602064d7b "$dir/ollama.tar.zst" | sha256sum -c
+          tar --zstd -xf "$dir/ollama.tar.zst" -C "$dir" --wildcards --exclude='lib/ollama/cuda*' --exclude='lib/ollama/vulkan*' 'bin/ollama' 'lib/ollama/lib*' 'lib/ollama/llama-server'
+          echo "$dir/bin" >> "$GITHUB_PATH"
+      - name: Comparar casos sem trocar o app
+        timeout-minutes: 21
+        run: |
+          set -euo pipefail
+          mkdir -p qa-results
+          ollama serve > "qa-results/motor.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for a in $(seq 1 25); do if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then break; fi; sleep 1; done
+          ollama pull "$MODEL"
+          python -u qa_blind_geometry.py controle --case "$QA_CASE" --out qa-results/controle
+          set +e
+          timeout -k 20s 17m python -u qa_blind_geometry.py "$MODEL" --case "$QA_CASE" --out qa-results/ia
+          rc=$?
+          set -e
+          if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+            printf '{"result":{"case":"%s","observed_timeout":true,"pass":false}}\n' "$QA_CASE" > "qa-results/ia/$QA_CASE.json"
+          elif [ "$rc" -ne 0 ]; then exit "$rc"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Forma3D-cobertura-${{ matrix.case }}
+          path: qa-results/
+          retention-days: 3
