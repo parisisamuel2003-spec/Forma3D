@@ -9,7 +9,6 @@ from single_panel import explicit as panel_explicit, weak_axes as panel_weak_axe
 import semicircular_panel
 import native_panel
 import advanced_panel
-import caption_panel
 import pdf_caption_items
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
@@ -42,12 +41,9 @@ def load_reference(path,page=0):
             if proof: im.info['forma3d_native_panel']=proof
             # Evidence is attached to this exact rasterized native page.
             if native_text.strip() and len(full_text)<=3000:
-                if separated:=pdf_caption_items.items(pg):
-                    im.info['forma3d_catalog_items']=separated
-                else:
-                    known,conflicts,_=labelled_dimensions([native_text])
-                    if ready:=caption_panel.preview(native_text,known,conflicts):
-                        im.info['forma3d_caption_ready']=ready
+                separated,ready=pdf_caption_items.inspect(pg)
+                if separated: im.info['forma3d_catalog_items']=separated
+                if ready: im.info['forma3d_caption_ready']=ready
             # A scan without a text layer must take the same OCR path as an image.
             text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
             return im,text,len(doc)

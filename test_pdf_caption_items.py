@@ -63,6 +63,36 @@ class SeparatePdfCaptions(TestCase):
         self.assertEqual(len(items), 2)
         self.assertTrue(all(item['draft'] is None for item in items))
 
+    def test_unrecognized_neighbour_cannot_supply_panel_thickness(self):
+        for name in ('Suporte de monitor', 'Apoio de tela'):
+            for reverse in (False, True):
+                for panel_thickness in (None, 24):
+                    with self.subTest(neighbour=name, reverse=reverse, thickness=panel_thickness):
+                        left = 'Painel com 7 ganchos\n135 x 82 cm (LA)'
+                        if panel_thickness: left += f'\nMDF de {panel_thickness} mm'
+                        right = f'{name}\nMDF de 19 mm'
+                        with TemporaryDirectory() as root:
+                            path = Path(root) / 'blocos.pdf'
+                            with fitz.open() as doc:
+                                page = doc.new_page(width=660, height=720)
+                                blocks = [((40,300),left),((320,300),right)]
+                                for pos,caption in (reversed(blocks) if reverse else blocks):
+                                    page.insert_text(pos, caption)
+                                doc.save(path)
+                            im, txt, _ = load_reference(path)
+                        if name.startswith('Suporte'):
+                            entries = self.read(im, txt)['pdf_caption_items']
+                            panel = next(i for i in entries if 'Painel' in i['label'])
+                            draft = panel['draft']
+                        else:
+                            ready = im.info.get('forma3d_caption_ready')
+                            draft = self.read(im, txt)['visual_draft'] if ready else None
+                        if panel_thickness:
+                            self.assertEqual(draft['kind'], 'partial')
+                            self.assertEqual(draft['model']['overall_mm'], [1350,24,820])
+                        else:
+                            self.assertIsNone(draft)
+
     def test_rotated_coordinates_not_used(self):
         im, _ = self.load(FIRST, OTHER, rotate=90)
         self.assertNotIn('forma3d_catalog_items', im.info)

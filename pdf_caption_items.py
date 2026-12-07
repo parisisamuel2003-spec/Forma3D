@@ -1,6 +1,8 @@
 """Keep item evidence separate when a PDF visibly labels multiple products."""
 import re
 
+from fitz import TEXT_PRESERVE_LIGATURES, TEXT_PRESERVE_WHITESPACE
+
 import caption_panel
 from labelled_dimensions import extract, normalized
 
@@ -8,26 +10,51 @@ from labelled_dimensions import extract, normalized
 # intentionally small vocabulary; other layouts still use the standard route.
 _TITLE = re.compile(
     r'^(?:\d{1,2}[.)–-]\s*)?(painel(?! (?:frontal|traseiro|lateral)\b)|'
-    r'armario|gaveteiro|estante|balcao|bancada|mesa|roupeiro|gabinete)\b'
+    r'armario|gaveteiro|estante|balcao|bancada|mesa|roupeiro|gabinete|suporte (?:de|para) monitor)\b'
 )
 _NUMBER_OR_COTA = re.compile(r'\d|\b(?:altura|largura|profundidade|espessura|mdf)\b')
 
 
-def items(page):
-    """Read self-contained native PDF blocks without borrowing adjacent cotas."""
-    if page.rotation:
-        return []  # native text coordinates do not match a rotated thumbnail
-    blocks = []
-    for x0, y0, x1, y1, text, _, kind in page.get_text('blocks', sort=True):
-        if kind != 0:
+def _bands(page):
+    # MuPDF may put two columns in the same native block when content-stream
+    # insertion order changes. Split only x-disjoint horizontal line bands.
+    for block in page.get_text('dict', flags=TEXT_PRESERVE_LIGATURES | TEXT_PRESERVE_WHITESPACE)['blocks']:
+        if block['type'] != 0:
             continue
-        rows = [row.strip() for row in text.splitlines() if row.strip()]
+        lines=[]
+        for line in block['lines']:
+            if line['dir'] != (1., 0.):
+                continue
+            row=''.join(span['text'] for span in line['spans']).strip()
+            if row: lines.append((line['bbox'],row))
+        bands=[]
+        for rect,row in sorted(lines,key=lambda line:line[0][0]):
+            if not bands or rect[0]>bands[-1][0]+8:
+                bands.append((rect[2],[(rect,row)]))
+            else:
+                right,members=bands[-1]
+                members.append((rect,row))
+                bands[-1]=(max(right,rect[2]),members)
+        for _,members in bands:
+            points=[r for r,_ in members]
+            rows=[line for _,line in sorted(members,key=lambda x:(x[0][1],x[0][0]))]
+            yield (min(r[0] for r in points),min(r[1] for r in points),
+                   max(r[2] for r in points),max(r[3] for r in points)),rows
+
+
+def inspect(page):
+    """Return (catalog items, single caption result) from isolated native blocks."""
+    if page.rotation:
+        return [], None  # native text coordinates do not match a rotated thumbnail
+    blocks = []
+    for rect, rows in _bands(page):
         headings = [i for i, row in enumerate(rows) if _TITLE.match(normalized(row))]
         if headings:
-            blocks.append(((x0, y0, x1, y1), rows, headings))
+            blocks.append((rect, rows, headings))
+    blocks.sort(key=lambda block:(block[0][1],block[0][0]))
     total = sum(len(headings) for _, _, headings in blocks)
-    if total < 2:
-        return []
+    if not total:
+        return [], None
     result = []
     page_rect = page.rect
     for index, (rect, rows, headings) in enumerate(blocks):
@@ -47,9 +74,11 @@ def items(page):
                 chunk = '\n'.join(rows[i:])
                 known, conflicts, _ = extract([chunk])
                 read = caption_panel.preview(chunk, known, conflicts)
+            if total == 1:
+                return [], read
             result.append({'label': rows[i][:72], 'focus': focus,
                            'draft': read[0]['visual_draft'] if read else None})
-    return result
+    return result, None
 
 
 def choose(items):

@@ -76,6 +76,16 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - A leitura direta e a lista podem abrir sem instalação do Ollama/Qwen, no fluxo de importação automática. Os demais caminhos do motor de visão não mudaram.
 - Com `python -m unittest -v test_pdf_caption_items test_caption_panel`, foram conferidos dois painéis lado a lado e empilhados, combinação painel + gaveteiro, bloqueio de espessura emprestada, seleção e ativação sem perguntar pela IA. Bateria Linux sem janela real: 138 aprovados, 10 pulados, outros 17 testes de janela excluídos. Não é teste visual no Windows. Repetir com material autorizado no notebook antes de alterar a 0.6.15.
 
+## Proteção contra cotas do móvel ao lado
+
+- A via de legenda agora considera só a região do item, inclusive se apenas um título for reconhecido. Se as duas colunas caírem no mesmo bloco do PDF, só separam se suas linhas tiverem regiões horizontais distintas. Não encontrar a espessura na legenda do próprio painel continua sendo informação faltante.
+- O controle de regressão gerou oito combinações: vizinho conhecido/desconhecido, ordem de inserção do texto normal/invertida, e chapa sem/com espessura própria. Nenhuma pegou a espessura do vizinho; as quatro resolvíveis deram somente prévia parcial, bloqueada para exportação. Ainda falta conferir a leitura com o PDF autorizado no notebook.
+
+## Como provar que o pacote roda offline
+
+- No pacote exato distribuído ao piloto, registrar arquivo e hash, versão do Windows, RAM e tempo. Em sessão de teste isolada sem internet externa e com loopback local, separar os resultados de três verificações: primeira abertura limpa; OCR local até o SKP editável reaberto; uma referência com gabarito que efetivamente aciona o modelo local.
+- O portátil de 73,9 MB não contém Ollama/Qwen e, portanto, não pode provar o terceiro ponto. Usar o pacote com IA para esse teste. Preferir Windows com 16 GB para o piloto de IA e medir o pico de uso, sem tratar essa capacidade como validada antes do resultado. Não alterar a rede do notebook pessoal nem usar o computador corporativo como piloto.
+
 ## Próxima rodada
 
 **IA intérprete:** manter Qwen 9B como candidato principal para o público-alvo com 16 GB (não é um mínimo comprovado). Comparar no mesmo corpus com Qwen 4B, opção leve para desenvolvimento, sem forçar o produto a caber no PC atual de 8 GB. Medir erros silenciosos, latência e pico de RAM com o SketchUp aberto.
