@@ -15,7 +15,7 @@
 ## Ponto de partida
 
 - **Instalado e conferido no Windows:** 0.6.15, branch `forma3d-0615-tampo-curvo-local`, código `d2ad8f8c55c4144a9aacc8957e31cdcac1c943f7`. O tampo semicircular foi exportado da instalação real e aberto no SketchUp 2025 como um componente editável. A versão 0.6.13 e a sessão anterior estão guardadas para retorno.
-- **Próxima candidata, ainda não instalada:** branch `forma3d-qa-pdf-rapido`, código testado `290fc10a77d4205d2681a9e58b12577d6dcc413b`. Use esta como base para o próximo trabalho, não o código antigo da branch principal.
+- **Próxima candidata, ainda não instalada:** branch `forma3d-qa-pdf-rapido`, candidato de complexidade `ac4d6bbba150a310d8e310619d612cbb7b42722b`. Base testada no Windows: `290fc10a77d4205d2681a9e58b12577d6dcc413b`. Use esta como base para o próximo trabalho, não o código antigo da branch principal.
 - **ML de cotas:** branch `forma3d-experimento-cotas-ml`, commit `ea43252f68f9ac3a1d11b002b760f47c0f8817c8`. Protótipo de diagnóstico, desligado no produto. Na prova sintética, o primeiro palpite acertou 1.250 de 1.400; entre 776 sugestões aceitas pelo filtro, 25 estavam erradas. Não usar essas sugestões para preencher medidas automaticamente.
 
 ## O que o app faz e o que ainda falta
@@ -25,9 +25,16 @@ Objetivo: impor o mínimo de trabalho à pessoa. Importar PDF ou foto cotada, co
 - `app.py`: entrada, perguntas, prévia e fluxo de exportação.
 - `vision.py`: PDF/OCR, evidências, cache por referência e uso do Qwen quando necessário.
 - `native_panel.py`: leitura vetorial conservadora de uma chapa retangular em duas vistas. Se falta uma cota, destaca a vista correspondente, pede só aquela medida e retoma sem reler a referência.
+- `advanced_panel.py`: variantes com cotas explícitas, de tampo único em U, painel frontal trapezoidal e estante de uma coluna com prateleiras posicionadas. Nenhuma dessas regras presume simetria, chuta alturas ou representa dois módulos como uma única peça.
 - `engine.py` e `profile_geometry.py`: validação geométrica e exportação. A prévia de tampo semicircular não significa suporte a curvas livres ou a móveis complexos completos.
 - Última rodada da candidata em Windows: **72 passaram e 3 não rodaram**. Num PDF sintético, uma pergunta sobre profundidade levou ao SKP de 1240 × 567 × 24 mm. Num único raster sintético com bastante margem branca, OCR de 0,278 s para 0,065 s. Não generalizar esses tempos para projetos reais.
 - Não tratar estimativa, sugestão de ML ou caixa envolvente como medida confirmada. Cancelar o atalho se houver conflito ou a peça não for reconhecida; nunca liberar um modelo incompleto como técnico.
+
+## Rodada de complexidade de 07/12/2026
+
+- Foram testadas nove referências sintéticas idênticas na base e na candidata, com o Qwen desligado de propósito: SKPs confirmados por leitura do arquivo em **2 → 7** casos. Aprimorou o L, o U completo, o U com uma resposta sobre a largura do braço, o painel trapezoidal e a estante com oito componentes, incluindo quatro alturas diferentes de prateleira.
+- Dois controles continuaram sem exportação: balcão em U feito de dois módulos e curvo com furo fechado. Não confundir bloqueio seguro com suporte a esses móveis, nem o teste determinístico com desempenho do Qwen.
+- Em ambiente isolado, 94 passaram e 8 foram pulados; o código ainda não foi compilado ou instalado no Windows. Para repetir: `python complex_reference_suite.py` e `python -m unittest -v test_advanced_panel`. A leitura do SKP foi verificada por software; falta abrir um arquivo novo dessa candidata no SketchUp real.
 
 ## Próxima rodada
 
