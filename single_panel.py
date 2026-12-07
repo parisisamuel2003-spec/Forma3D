@@ -15,7 +15,7 @@ Q = 'Qual é a profundidade da chapa retangular, em mm?'
 
 def lines_for(raw):
     rows = [line.strip(' •*') for line in normalized(raw[:5000]).splitlines()]
-    end = next((i for i,line in enumerate(rows) if line.startswith('posicoes de cotas')),len(rows))
+    end = next((i for i,line in enumerate(rows) if line.startswith('posicoes de cotas') or re.match(r'^\d{1,4},\d{1,4}:',line)),len(rows))
     return [line for line in rows[:end] if line]
 
 def eligible(rows):
