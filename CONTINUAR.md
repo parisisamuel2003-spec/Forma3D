@@ -133,6 +133,11 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - Windows pessoal de 8 GB, depois da correção: PDF nativo **25/25**, escaneado **25/25**, JPEG simulado **24/25**. A única omissão foi uma contagem de prateleiras. Nenhum valor errado/inventado; nos dois formatos rastreados as seis perguntas de medida previstas foram as únicas feitas. O controle de dois móveis no mesmo recorte foi rejeitado pelos três caminhos. Doze testes focados passaram.
 - Uma e duas passagens tiveram os mesmos totais no lote final. Teste unitário bloqueou um dígito discordante, mas executar duas vezes o mesmo motor pode repetir o mesmo erro. A concordância só vale para prévia assistida, não autoriza exportar. Foi simulação, não foto real; não alterar a instalação 0.6.15. Próxima prova: imagens reais autorizadas e cotas em linhas/setas, além de desenhos maiores que não obedeçam a uma legenda padrão.
 
+## Regressão combinada no Dell
+
+- Após preparar o piloto físico (`2b489ef699ed37ce647c39addc1691f6bce23cf2`), rodei `python -B -m unittest discover -q` numa cópia temporária das fontes de QA de OCR, com os fixtures Windows e sem importar o roteiro manual `test_local_complex_gui.py`. **194 casos: 188 passaram, 6 pulados, nenhuma falha**, em 11,444 s. Esse tempo é da suíte, não da geração de um móvel.
+- Binário instalado 0.6.15 com o mesmo SHA-256 antes e depois. Nada foi atualizado. Isso não substitui rodar as pranchas fotografadas e verificar o SKP no SketchUp.
+
 ## Piloto físico de cotas em linhas
 
 - [Pranchas e roteiro](test_fixtures/piloto_foto_cotada/README.md): três painéis fictícios imprimíveis, sem legenda de dimensões, com caso completo, sem espessura e com largura em conflito. Compare fotos de frente e inclinadas, mantendo o gabarito fora do aplicativo; abra e meça no SketchUp os SKPs esperados.
