@@ -209,3 +209,9 @@ Anotar o que foi pulado e por quê. Não confundir uma execução bem-sucedida d
 ## Manter este arquivo atualizado
 
 Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa: última versão realmente instalada, commit testado, resultados/limitações, próximo passo executável e forma de retornar à versão estável. Quando a branch ativa mudar, atualizar também o ponteiro `CONTINUAR.md` na branch principal. Guardar só o necessário para retomar; não incluir credenciais, dados de clientes ou desenhos privados.
+
+## Prévia de fotos com cotas pendentes
+
+- A estimativa do volume externo volta a aparecer quando os três eixos têm uma estimativa consistente, mas as perguntas, a confirmação humana e o bloqueio de exportação continuam. Eixos em conflito não entram na prévia. Cotas informadas prevalecem. Confirmar só o volume não autentica peças internas nem perfis.
+- A suíte de Windows deve usar os dados locais de OCR por `FORMA3D_TESSDATA` (o pacote carrega sua própria pasta `tessdata`). A falta desses dados no checkout explicava a falha do teste de importação de armário. Os testes anteriores de IA foram alinhados ao fluxo de confirmação, sem remover a cobertura da correção de geometria, da aritmética, do cache e da prioridade da medida digitada.
+- Windows/Dell: 213 testes rodaram, 203 passaram e 10 foram pulados. O PDF privado continua gerando os mesmos volumes de referência (não de fabricação). Isso não valida fotos físicas arbitrárias, nem substitui a prova ponta a ponta com SketchUp e modelo local definida acima. A 0.6.15 instalada continua intacta.

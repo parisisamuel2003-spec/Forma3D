@@ -591,10 +591,17 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         if pending:
             questions=[CABINET_FIELDS[key] for key in pending]
             session['questions']=questions
-            return {'unit':'mm','questions':questions,
-                    'warnings':['A foto não confirmou todas as medidas. O modelo e a exportação ficam bloqueados até a confirmação.'],
-                    'overall_mm':[],'pieces':[],
-                    'visual_draft':provisional({'visual_volume':trusted},{},set(pending))}
+            # Show a non-exportable envelope when the photograph gives a complete
+            # rough volume. Explicit answers win and conflicts stay hidden.
+            rough={**{key:value for key,value in fusion.items() if key not in rejected}, **trusted}
+            draft=provisional({'visual_volume':rough},{},rejected-set(trusted))
+            warnings=['Confirme as cotas pedidas antes de exportar.']
+            if draft.get('kind')=='envelope':
+                draft['kind']='estimated'
+                warnings.append('Volume externo estimado pela foto, apenas para prévia.')
+            if on_preview: on_preview(draft)
+            return {'unit':'mm','questions':questions,'warnings':warnings,
+                    'overall_mm':[],'pieces':[],'visual_draft':draft}
         fusion=trusted
         origins={key:native_origins[key] for key in fusion}
         rejected=set()

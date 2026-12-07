@@ -57,12 +57,13 @@ class Tests(unittest.TestCase):
         facts={'views':['superior'],'dimensions':['1200 x 600 x 18 mm'],'components':['chapa'],'uncertainties':[]}
         model={'unit':'mm','questions':[],'warnings':[],'overall_mm':[1200,600,18],
                'pieces':[{'name':'Painel','shape':'box','origin_mm':[0,0,0],'size_mm':[1200,600,18]}]}
+        confirmed={'largura_mm':1200,'profundidade_mm':600,'altura_mm':18}
         with patch('vision.offline_ocr',return_value='1200 mm'),patch('vision._chat',side_effect=[facts,model]) as chat:
-            self.assertEqual(len(parse_geometry(vision.analyze(Image.new('RGB',(50,50)),'','',user_dimensions={'largura_mm':1200,'profundidade_mm':600,'altura_mm':18}))[1]),1)
+            self.assertEqual(len(parse_geometry(vision.analyze(Image.new('RGB',(50,50)),'','',user_dimensions=confirmed))[1]),1)
             self.assertEqual(chat.call_count,2)
         invalid=dict(model,overall_mm=[1300,600,18])
         with patch('vision.offline_ocr',return_value='1200 mm'),patch('vision._chat',side_effect=[facts,invalid,model]) as chat:
-            self.assertEqual(parse_geometry(vision.analyze(Image.new('RGB',(50,50)),'','',user_dimensions={'largura_mm':1200,'profundidade_mm':600,'altura_mm':18}))[0].largura,120)
+            self.assertEqual(parse_geometry(vision.analyze(Image.new('RGB',(50,50)),'','',user_dimensions=confirmed))[0].largura,120)
             self.assertEqual(chat.call_count,3)
     def test_staged_questions(self):
         from unittest.mock import patch
@@ -88,14 +89,15 @@ class Tests(unittest.TestCase):
               'pieces':[{'name':'Painel','shape':'box','origin_mm':[0,0,0],'size_mm':[1200,600,18]}]}
         bad=dict(good,overall_mm=[1300,600,18])
         progress=[]
+        confirmed={'largura_mm':1200,'profundidade_mm':600,'altura_mm':18}
         with patch('vision.offline_ocr',return_value='1200 mm'),patch('vision._chat',side_effect=[facts,bad,bad,good]) as chat:
-            data=vision.analyze(Image.new('RGB',(50,50)),'','',progress.append,user_dimensions={'largura_mm':1200,'profundidade_mm':600,'altura_mm':18})
+            data=vision.analyze(Image.new('RGB',(50,50)),'','',progress.append,user_dimensions=confirmed)
             self.assertEqual(parse_geometry(data)[0].largura,120)
             self.assertEqual(chat.call_count,4)
             self.assertTrue(progress[-1].startswith('5/5'))
             self.assertIn('declarado 1300 mm',chat.call_args_list[-1].args[2])
         with patch('vision.offline_ocr',return_value=''),patch('vision._chat',side_effect=[facts,bad,bad,bad]):
-            data=vision.analyze(Image.new('RGB',(50,50)),'','',user_dimensions={'largura_mm':1200,'profundidade_mm':600,'altura_mm':18})
+            data=vision.analyze(Image.new('RGB',(50,50)),'','',user_dimensions=confirmed)
             self.assertTrue(data['questions'])
             self.assertFalse(data['pieces'])
     def test_deduce_dimensions(self):
@@ -115,15 +117,19 @@ class Tests(unittest.TestCase):
         from PIL import Image
         import vision
         facts={'views':[],'dimensions':[],'components':[],'uncertainties':['Espessura?']}
-        missing={'unit':'mm','questions':['Qual a espessura?'],'warnings':[],'overall_mm':[],'pieces':[]}
         good={'unit':'mm','questions':[],'warnings':[],'overall_mm':[1200,600,18],
               'pieces':[{'name':'Painel','shape':'box','origin_mm':[0,0,0],'size_mm':[1200,600,18]}]}
         session={}; im=Image.new('RGB',(50,50))
-        with patch('vision.offline_ocr',return_value='1200 mm') as ocr,patch('vision._chat',side_effect=[facts,missing,good]) as chat:
-            self.assertTrue(vision.analyze(im,'','',session=session,user_dimensions={'largura_mm':1200,'profundidade_mm':600,'altura_mm':18})['questions'])
-            self.assertEqual(len(parse_geometry(vision.analyze(im,'','Espessura 18 mm',session=session,user_dimensions={'largura_mm':1200,'profundidade_mm':600,'altura_mm':18}))[1]),1)
+        confirmed={'largura_mm':1200,'profundidade_mm':600}
+        with patch('vision.offline_ocr',return_value='1200 mm') as ocr,patch('vision._chat',side_effect=[facts,good]) as chat:
+            first=vision.analyze(im,'','',session=session,user_dimensions=confirmed)
+            self.assertEqual(len(first['questions']),1)
+            self.assertEqual(first['pieces'],[])
+            result=vision.analyze(im,'','Espessura 18 mm',session=session,user_dimensions=confirmed,
+                                  cabinet_answers={'altura_mm':18})
+            self.assertEqual(len(parse_geometry(result)[1]),1)
             self.assertEqual(ocr.call_count,1)
-            self.assertEqual(chat.call_count,3)
+            self.assertEqual(chat.call_count,2)
             self.assertIn('Espessura 18 mm',chat.call_args_list[-1].args[2])
 if __name__=='__main__':unittest.main()
 

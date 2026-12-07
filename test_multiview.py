@@ -44,11 +44,14 @@ class MultiView(TestCase):
     def test_fluxo_duas_vistas_e_estimativa_nao_exportavel(self):
         a=observation('front',[100,300,900,700]);b=observation('side',[250,250,650,750])
         im=Image.new('RGB',(1000,1000)); session={}; stage=[]
-        with patch('vision.offline_ocr',return_value='') as ocr,patch('vision._chat',side_effect=[a,b,model(),model()]) as chat:
+        with patch('vision.offline_ocr',return_value='') as ocr,patch('vision._chat',side_effect=[a,b,model()]) as chat:
             res=analyze(im,'','',session=session,extra_views=[(im,'')],user_dimensions={'largura_mm':1000},on_preview=stage.append)
-            self.assertEqual(res['visual_draft']['kind'],'reference')
-            self.assertEqual(res['questions'],['Altura total (mm)','Profundidade total, incluindo portas (mm)'])
-            self.assertEqual(stage,[])
+            self.assertEqual(res['visual_draft']['kind'],'estimated')
+            self.assertEqual(stage[0]['model']['overall_mm'],[1000,400,500])
+            self.assertIn('estimado', ' '.join(res['warnings']))
+            self.assertEqual(res['pieces'],[])
+            self.assertEqual(len(res['questions']),2)
+            self.assertTrue(session['raster_ai_pending'])
             res=analyze(im,'','',session=session,cabinet_answers={'altura_mm':500,'profundidade_mm':400},
                         user_dimensions={'largura_mm':1000},extra_views=[(im,'')])
             self.assertEqual(res['visual_draft']['kind'],'estimated')
@@ -58,7 +61,7 @@ class MultiView(TestCase):
     def test_cota_digitada_nao_pode_ser_trocada_pela_ia(self):
         im=Image.new('RGB',(250,250));a=observation('unknown',None)
         with patch('vision.offline_ocr',return_value=''),patch('vision._chat',side_effect=[a,model(1020),model(1000)]):
-            res=analyze(im,'','',user_dimensions={'largura_mm':1000,'altura_mm':500,'profundidade_mm':400})
+            res=analyze(im,'','',user_dimensions={'largura_mm':1000,'profundidade_mm':400,'altura_mm':500})
         self.assertEqual(res['overall_mm'][0],1000)
 
     def test_tres_vistas_corrobora_proporcoes_sem_inventar_precisao(self):

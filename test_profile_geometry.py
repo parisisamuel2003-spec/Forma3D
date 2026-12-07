@@ -104,8 +104,8 @@ class Profiles(TestCase):
         facts={'views':['superior'],'dimensions':['1200 e 900'],'components':['tampo em L'],'uncertainties':[],
                'visual_volume':{'largura_mm':1200,'profundidade_mm':900,'altura_mm':18}}
         with patch('vision.offline_ocr',return_value=''),patch('vision._chat',side_effect=[facts,sample()]) as chat:
-            out=analyze(Image.new('RGB',(90,90)),'','',
-                        user_dimensions={'largura_mm':1200,'profundidade_mm':900,'altura_mm':18})
-        self.assertEqual(out['visual_draft']['kind'],'estimated')
+            out=analyze(Image.new('RGB',(90,90)),'','',user_dimensions={
+                'largura_mm':1200,'profundidade_mm':900,'altura_mm':18})
         self.assertEqual(parse_geometry(out)[1][0].shape,'profile')
+        self.assertEqual(out['visual_draft']['kind'],'estimated')
         self.assertEqual(chat.call_count,2)
