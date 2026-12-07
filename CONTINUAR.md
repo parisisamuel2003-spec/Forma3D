@@ -45,6 +45,14 @@ Objetivo: impor o mínimo de trabalho à pessoa. Importar PDF ou foto cotada, co
 
 Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b0cce2a5d6db2e0235c69806b13e15c65e93ed390716003b94984e4469fe3b3c`). Usa a versão validada 0.6.15 e foi conferido ao abrir em uma pasta separada no PC pessoal. Não é o build de complexidade. Inclui dois PDFs fictícios, OCR em português/inglês, instruções e avisos de licenças. Não inclui instalador, Ollama ou Qwen, não inicia download e serve para o fluxo simples de prévia e SKP. Não foi executado no PC corporativo, e qualquer teste lá depende da política da empresa. Não usar arquivos de clientes para essa avaliação.
 
+## Piloto de PDF e imagem em 07/12/2026
+
+- Código da correção: `7cecf132a8700d8df5a4d34c516427ddde3eece4`. O PDF sem camada de texto agora segue o mesmo fluxo de OCR do PNG, em vez de confundir o cabeçalho de coordenadas com texto da prancha. O PDF com camada de texto continua priorizando suas cotas. A instalação 0.6.15 não foi alterada.
+- `python image_holdout.py <pasta-saida>` gera 6 referências fictícias, em 4 formatos cada: PDF vetorial, PNG, PDF escaneado simulado e JPEG com inclinação/desfoque. Não é um teste com desenhos de clientes ou fotos reais. OCR real, Qwen desligado.
+- Das 16 entradas com solução esperada, **8 → 9 exportaram corretamente**. Resultado final por formato: PDF vetorial 3/4, PNG 2/4, PDF escaneado 2/4, JPEG simulado 2/4. Em todos os formatos, o U pediu somente a largura do braço direito. Os 8 controles (cota conflitante e curva com furo) não exportaram; não se verificou esse bloqueio com Qwen ativo. Nenhum SKP gerado errou o gabarito, mas os formatos e a amostra são pequenos.
+- Não generalizar a estante da rodada anterior: uma nova prancha com cabeçalho/rodapé e três prateleiras não passou em nenhum formato, e o tampo em L fez perguntas extras nas variantes rasterizadas. Investigar como isolar o quadro de cotas e se o OCR está lendo reforços, etiquetas ou medidas indevidamente.
+- No PC de 8 GB o conjunto geral teve **145 aprovados e 6 pulados**. O próximo teste deve usar referências reais autorizadas e anônimas (PDF técnico, print e foto de desenho) com gabarito; sem abrir vários programas juntos nem colocar arquivos privados no GitHub.
+
 ## Próxima rodada
 
 **IA intérprete:** manter Qwen 9B como candidato principal para o público-alvo com 16 GB (não é um mínimo comprovado). Comparar no mesmo corpus com Qwen 4B, opção leve para desenvolvimento, sem forçar o produto a caber no PC atual de 8 GB. Medir erros silenciosos, latência e pico de RAM com o SketchUp aberto.
