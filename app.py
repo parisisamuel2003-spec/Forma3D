@@ -1,6 +1,6 @@
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
-import threading, json, math, time
+import threading, json, math, time, re
 from pathlib import Path
 from dataclasses import asdict
 from PIL import ImageTk
@@ -53,7 +53,6 @@ class App(tk.Tk):
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
-        ttk.Button(header,text='Mesa redonda por medidas',command=self.open_round_table).pack(side='left',padx=(16,0))
         self.status=tk.StringVar(value='Comece importando uma imagem ou PDF do móvel')
         ttk.Label(self,textvariable=self.status,style='Status.TLabel',padding=(10,6)).pack(fill='x',padx=18,pady=(0,6))
         self.export_panel=ttk.Frame(self,padding=(4,6,4,8))
@@ -68,17 +67,24 @@ class App(tk.Tk):
         ttk.Checkbutton(left,text='Gerar ao importar',variable=self.auto_generate).pack(anchor='w')
         self.extra_views=[]; self.views_status=tk.StringVar(value='Frente, lateral e superior • mesmo móvel')
         ttk.Label(left,textvariable=self.views_status,wraplength=335).pack(anchor='w')
-        ttk.Label(left,text='Cotas conhecidas em mm (opcional)').pack(anchor='w',pady=(5,2))
-        metrics=ttk.Frame(left); metrics.pack(fill='x'); self.user_dimensions={}
+        self.reference_toggle=ttk.Button(left,text='Ajustes da referência',command=self.toggle_reference_options)
+        self.reference_toggle.pack(anchor='w',pady=(5,2))
+        self.reference_options=ttk.Frame(left)
+        ttk.Label(self.reference_options,text='Cotas já confirmadas (opcional)').pack(anchor='w',pady=(3,2))
+        metrics=ttk.Frame(self.reference_options); metrics.pack(fill='x'); self.user_dimensions={}
         for key,label in [('largura_mm','Largura'),('altura_mm','Altura'),('profundidade_mm','Profundidade')]:
             slot=ttk.Frame(metrics);slot.pack(side='left',fill='x',expand=True,padx=(0,3))
             ttk.Label(slot,text=label).pack(anchor='w')
             value=tk.StringVar(); self.user_dimensions[key]=value
             ttk.Entry(slot,textvariable=value,width=10).pack(fill='x')
-        ttk.Label(left,text='Observações adicionais (opcional)').pack(anchor='w',pady=(7,2)); self.instructions=tk.Text(left,height=2,width=38,font=('Segoe UI',10),wrap='word',relief='flat'); self.instructions.pack(fill='x'); self.ai_btn=ttk.Button(left,text='Gerar 3D com IA local',style='Accent.TButton',command=self.run_ai); self.ai_btn.pack(fill='x',pady=6)
+        ttk.Label(self.reference_options,text='Observações sobre este desenho (opcional)').pack(anchor='w',pady=(7,2))
+        self.instructions=tk.Text(self.reference_options,height=2,width=38,font=('Segoe UI',10),wrap='word',relief='flat')
+        self.instructions.pack(fill='x')
+        self.ai_btn=ttk.Button(left,text='Gerar 3D',style='Accent.TButton',command=self.run_ai); self.ai_btn.pack(fill='x',pady=6)
         self.manual_toggle=ttk.Button(left,text='Mostrar modelagem manual',command=self.toggle_manual)
         self.manual_toggle.pack(fill='x',pady=(4,5))
         self.manual_panel=ttk.Frame(left)
+        ttk.Button(self.manual_panel,text='Mesa redonda por medidas',command=self.open_round_table).pack(fill='x',pady=(0,5))
         ttk.Button(self.manual_panel,text='Prévia de armário pelas cotas (mm)',command=self.quick_cabinet).pack(fill='x',pady=(0,5))
         ttk.Label(self.manual_panel,text='Modelo paramétrico • medidas em cm',style='Section.TLabel').pack(anchor='w',pady=(3,3))
         form=ttk.Frame(self.manual_panel); form.pack(fill='x')
@@ -158,6 +164,14 @@ class App(tk.Tk):
         from technical_ui import show_technical_library
         show_technical_library(self)
 
+    def toggle_reference_options(self):
+        if self.reference_options.winfo_manager():
+            self.reference_options.pack_forget()
+            self.reference_toggle.configure(text='Ajustes da referência')
+        else:
+            self.reference_options.pack(fill='x',before=self.ai_btn)
+            self.reference_toggle.configure(text='Ocultar ajustes da referência')
+
     def toggle_manual(self):
         if self.manual_panel.winfo_manager():
             self.manual_panel.pack_forget()
@@ -221,7 +235,7 @@ class App(tk.Tk):
     def clear_model(self):
         self.parts=[]; self.spec=None; self.preview_meta=None; self.visual_draft=None; self.confirm.set(False); self.render()
     def changed(self,*args):
-        self.analysis_revision+=1; self.ai_session={}; self.clear_questions(); self.ai_btn.configure(text='Gerar 3D com IA local'); self.clear_model()
+        self.analysis_revision+=1; self.ai_session={}; self.clear_questions(); self.ai_btn.configure(text='Gerar 3D'); self.clear_model()
     def note(self,t): self.notes.delete('1.0','end'); self.notes.insert('1.0',t)
     def select(self):
         if self.busy: return self.error('Aguarde a análise atual antes de trocar a referência.')
@@ -229,6 +243,9 @@ class App(tk.Tk):
         if f:
             self.extra_views=[]; self.views_status.set('Frente, lateral e superior • mesmo móvel')
             for value in self.user_dimensions.values(): value.set('')
+            self.instructions.delete('1.0','end')
+            if self.reference_options.winfo_manager(): self.toggle_reference_options()
+            if self.manual_panel.winfo_manager(): self.toggle_manual()
             self.path=f; self.page.set('1'); self.refresh_reference()
             if self.im is not None and self.auto_generate.get() and not needs_setup(): self.run_ai()
     def add_views(self):
@@ -245,6 +262,10 @@ class App(tk.Tk):
         if not additional: return
         self.extra_views.extend(additional)
         self.changed(); self.views_status.set(f'{1+len(self.extra_views)} vistas do móvel • PDFs extras usam a primeira página')
+        return True
+    def add_requested_views(self):
+        if self.add_views():
+            self.run_ai()
     def clear_views(self):
         if not self.extra_views: return
         if self.busy: return self.error('Aguarde a análise atual.')
@@ -252,8 +273,8 @@ class App(tk.Tk):
         self.views_status.set('Frente, lateral e superior • mesmo móvel')
     def refresh_reference(self):
         if not self.path:return
-        self.reference_revision+=1; self.analysis_revision+=1; self.ai_session={}; self.clear_questions(); self.ai_btn.configure(text='Gerar 3D com IA local'); self.clear_model(); self.im=None
-        self.note('Nova referência. Analise a imagem ou preencha os parâmetros novamente.')
+        self.reference_revision+=1; self.analysis_revision+=1; self.ai_session={}; self.clear_questions(); self.ai_btn.configure(text='Gerar 3D'); self.clear_model(); self.im=None
+        self.note('Nova referência. A análise começa automaticamente se a opção estiver ligada.')
         for v in self.vars.values(): v.set('')
         self.fundo.set(False)
         try:
@@ -322,63 +343,78 @@ class App(tk.Tk):
         self.show_cabinet({'fields':fields,'sources':preview.get('sources',{}),'missing':missing,**known_features},manual=True)
         self.ai_session['manual_fields']=fields
         self.status.set('Confira ou complete as cotas e gere a prévia sem rodar a IA.')
-    def show_cabinet(self,meta,manual=False):
+    def show_cabinet(self,meta,manual=False,*,edit=False):
         self.clear_questions(); self.cabinet_mode=manual
-        self.show_detail_actions(132)
-        ttk.Label(self.questions_panel,text='Cotas da prévia • mm   |   em branco = manter valor ou estimar quando possível').grid(row=0,column=0,columnspan=4,sticky='w',pady=(0,4))
-        fields,sources,missing=meta.get('fields',{}),meta.get('sources',{}),meta.get('missing',[])
-        for i,(key,label) in enumerate(CABINET_FIELDS.items()):
-            row=1+i//2; col=(i%2)*2
+        fields,sources=meta.get('fields',{}),meta.get('sources',{})
+        pending=set(meta.get('missing',[]))
+        if meta.get('unscaled_export_block'):
+            pending.update(k for k,v in sources.items() if str(v).startswith('estimada'))
+        keys=[k for k in CABINET_FIELDS if manual or edit or k in pending]
+        self.show_detail_actions(132 if len(keys)>2 else 104)
+        if not keys:
+            ttk.Label(self.questions_panel,text='Prévia pronta para conferir',
+                      style='Section.TLabel').pack(anchor='w')
+            ttk.Label(self.questions_panel,text='Não há cotas obrigatórias pendentes para esta prévia. Confira as estimativas antes de exportar.',
+                      wraplength=420).pack(anchor='w',pady=(2,4))
+            self.preview_btn=ttk.Button(self.details_actions,text='Editar cotas da prévia',
+                                        command=lambda:self.show_cabinet(meta,edit=True))
+            self.preview_btn.pack(side='left')
+            return
+        title='Complete só as cotas indicadas' if pending and not (manual or edit) else 'Edição de cotas do armário'
+        ttk.Label(self.questions_panel,text=title,style='Section.TLabel').grid(row=0,column=0,columnspan=2,sticky='w',pady=(0,4))
+        first=None
+        for i,key in enumerate(keys):
             value=fields.get(key)
-            short=label.replace(' total, incluindo portas (mm)',' total').replace(' (mm)','').replace(' (0 se não houver)','')
-            if key=='fundo_mm' and meta.get('rear_confirmed'): short='Espessura do fundo (mm)'
-            suffix=' • obrigatória' if key in missing else ''
-            if value is not None: suffix=f' • {value:g} {sources.get(key,"")}' + suffix
-            if key=='fundo_mm' and value is None:
-                suffix=' • só falta a espessura' if meta.get('rear_confirmed') else ' • a confirmar'
-            ttk.Label(self.questions_panel,text=short+suffix,wraplength=165).grid(row=row,column=col,sticky='w',padx=(0,3),pady=2)
+            label=CABINET_FIELDS[key].replace(' total, incluindo portas (mm)',' total (mm)')
+            if key=='fundo_mm' and meta.get('rear_confirmed'): label='Espessura do fundo (mm)'
+            if value is not None: label+=f' • {value:g} {sources.get(key,"")}'
+            ttk.Label(self.questions_panel,text=label,wraplength=240).grid(row=i+1,column=0,sticky='w',padx=(0,7),pady=2)
             var=tk.StringVar(); self.cabinet_inputs[key]=var
-            entry=ttk.Entry(self.questions_panel,textvariable=var,width=8)
-            entry.grid(row=row,column=col+1,sticky='w',padx=(0,8),pady=2)
+            entry=ttk.Entry(self.questions_panel,textvariable=var,width=12)
+            entry.grid(row=i+1,column=1,sticky='w',pady=2)
             self.details.bind_wheel(entry)
             entry.bind('<FocusIn>',lambda e,w=entry:self.details.reveal(w))
-            if missing and key==missing[0]: entry.focus_set()
-        self.resume_btn=ttk.Button(self.details_actions,text='Gerar prévia' if missing or manual else 'Aplicar cotas na prévia',command=self.run_ai,style='Accent.TButton'); self.resume_btn.pack(side='left',pady=(4,0))
-    def show_questions(self,questions,*,preview_first=False,offer_cabinet=True):
+            if first is None: first=entry
+        self.resume_btn=ttk.Button(self.details_actions,text='Continuar' if pending and not edit else 'Aplicar cotas à prévia',
+                                   command=self.run_ai,style='Accent.TButton')
+        self.resume_btn.pack(side='left',pady=(4,0))
+        if first is not None: first.focus_set()
+
+    def show_questions(self,questions,*,preview_first=False,offer_cabinet=False):
         prior=self.ai_session.get('reply_fields',{})
         self.clear_questions()
-        self.show_detail_actions(130)
-        ttk.Label(self.questions_panel,text='Rascunho para conferir' if preview_first else 'Faltam informações',style='Section.TLabel').pack(anchor='w')
-        ttk.Label(self.questions_panel,text='A prévia usa as cotas disponíveis. Detalhe só se precisar.' if preview_first else 'Responda abaixo. Medidas sem unidade são em mm (ex.: 15 ou 1,5 cm).').pack(anchor='w',pady=(0,4))
-        if preview_first:
-            actions=self.details_actions
-            ttk.Button(actions,text='Refinar modelo',command=lambda:self.show_questions(questions,offer_cabinet=offer_cabinet)).pack(side='left')
-            if offer_cabinet:
-                self.preview_btn=ttk.Button(actions,text='Montar armário simples em 3D',command=self.quick_cabinet,style='Accent.TButton')
-                self.preview_btn.pack(side='left',padx=(7,0))
-            return
-        unique=list(dict.fromkeys(questions))
-        area=ScrollFrame(self.questions_panel,height=min(136,max(38,len(unique)*36)))
+        unique=list(dict.fromkeys(q.strip() for q in questions if q.strip()))
+        view_requests=[q for q in unique if re.match(r'^(?:envie|adicione|anexe|forneça)\s+(?:(?:a|uma|outra|um|o)\s+)?(?:vista|imagem|referência|foto|pdf|desenho)\b',q,re.I)]
+        measures=[q for q in unique if q not in view_requests]
+        self.show_detail_actions(112 if len(unique)<=1 else 140)
+        title=('Falta uma referência' if view_requests else 'Falta uma cota') if len(unique)==1 else 'Para completar o modelo'
+        ttk.Label(self.questions_panel,text=title,style='Section.TLabel').pack(anchor='w')
+        for question in view_requests:
+            ttk.Label(self.questions_panel,text=question,wraplength=440).pack(anchor='w',pady=(2,2))
+        if view_requests:
+            self.preview_btn=ttk.Button(self.details_actions,text='Adicionar imagem ou PDF',command=self.add_requested_views,
+                                        style='Accent.TButton' if not measures else 'TButton')
+            self.preview_btn.pack(side='left',padx=(0,6))
+        if not measures: return
+        ttk.Label(self.questions_panel,text='Medidas sem unidade são lidas em mm.').pack(anchor='w',pady=(1,4))
+        area=ScrollFrame(self.questions_panel,height=min(136,max(38,len(measures)*36)))
         area.pack(fill='x')
-        first_entry=None
-        for question in unique:
+        first=None
+        for question in measures:
             line=ttk.Frame(area.body); line.pack(fill='x',pady=(0,3),padx=(0,5))
             line.columnconfigure(0,weight=3); line.columnconfigure(1,weight=2)
             label=ttk.Label(line,text=question,wraplength=270)
             label.grid(row=0,column=0,sticky='w',padx=(0,7))
             value=tk.StringVar(value=prior.get(question,'')); self.answers[question]=value
             entry=ttk.Entry(line,textvariable=value,width=14)
-            if first_entry is None: first_entry=entry
             entry.grid(row=0,column=1,sticky='ew')
             entry.bind('<FocusIn>',lambda e,w=line:area.reveal(w))
             for widget in (line,label,entry): area.bind_wheel(widget)
-        actions=self.details_actions
-        self.resume_btn=ttk.Button(actions,text='Continuar com as respostas',command=self.run_ai,style='Accent.TButton')
+            if first is None: first=entry
+        self.resume_btn=ttk.Button(self.details_actions,text='Continuar',command=self.run_ai,style='Accent.TButton')
         self.resume_btn.pack(side='left')
-        if offer_cabinet:
-            self.preview_btn=ttk.Button(actions,text='Prévia de armário sem IA',command=self.quick_cabinet)
-            self.preview_btn.pack(side='left',padx=(7,0))
-        if first_entry is not None: first_entry.focus_set()
+        if first is not None: first.focus_set()
+
     def run_ai(self):
         if self.busy:return
         try: new_values=input_fields({k:v.get() for k,v in self.cabinet_inputs.items()})
@@ -472,9 +508,9 @@ class App(tk.Tk):
                         ttk.Label(self.questions_panel,text='O contorno ainda não foi confirmado',
                                   style='Section.TLabel').pack(anchor='w')
                         self.preview_btn=ttk.Button(self.details_actions,text='Adicionar vista superior cotada',
-                                                    command=self.add_views,style='Accent.TButton')
+                                                    command=self.add_requested_views,style='Accent.TButton')
                         self.preview_btn.pack(side='left',pady=(4,0))
-                        self.ai_btn.configure(text='Gerar 3D com IA local')
+                        self.ai_btn.configure(text='Gerar 3D')
                         self.status.set('Cotas externas lidas. O desenho ainda não confirma a forma em 3D.')
                     self.progress_finish('questions')
                     self.note('\n'.join(warnings))
@@ -486,23 +522,23 @@ class App(tk.Tk):
                     ttk.Label(self.questions_panel,text='Mesa redonda: volume externo lido',
                               style='Section.TLabel').pack(anchor='w')
                     self.preview_btn=ttk.Button(self.details_actions,text='Adicionar vista cotada da base',
-                                                command=self.add_views,style='Accent.TButton')
+                                                command=self.add_requested_views,style='Accent.TButton')
                     self.preview_btn.pack(side='left',pady=(4,0))
                 elif session.get('part_sources'): self.show_questions(questions,offer_cabinet=False)
-                else: self.show_questions(questions,preview_first=bool(self.parts) and not bool(session.get('reply_fields')),offer_cabinet=not session.get('round_outline'))
+                else: self.show_questions(questions)
                 self.ai_btn.configure(text='Continuar com as respostas')
                 self.progress_finish('questions')
                 if self.parts and meta is None and not session.get('reply_fields'):
-                    self.note('O 3D já está visível. Se quiser completar detalhes para exportar, use Refinar modelo.')
+                    self.note('A prévia continua visível. Informe apenas o que o desenho não confirmou.')
                 else: self.note('Informações necessárias:\n'+'\n'.join(questions+warnings))
                 if session.get('part_sources'):
                     self.note('As partes dimensionadas já estão visíveis.\n'+'\n'.join(warnings))
                     self.status.set('Complete só as medidas indicadas para refinar a prévia.')
                 elif previous_questions and set(questions)<=set(previous_questions) and meta is None:
-                    self.status.set('A IA não avançou com essas respostas. Confira as cotas ou use a prévia de armário sem IA.')
+                    self.status.set('Ainda não foi possível confirmar os pontos indicados. Confira a referência ou as respostas.')
                 elif self.parts and meta is None and not session.get('reply_fields'):
                     self.status.set('Prévia 3D disponível. As perguntas não bloqueiam a visualização.')
-                    self.progress_detail.set('Veja o volume 3D. Use Refinar modelo apenas se precisar dos detalhes.')
+                    self.progress_detail.set('A prévia não substitui as informações pedidas abaixo.')
                 else: self.status.set('Responda abaixo da prévia. O trabalho anterior foi preservado.')
                 return
             if (draft:=data.get('visual_draft')) and draft.get('kind')=='measured_parts':
@@ -525,9 +561,9 @@ class App(tk.Tk):
                         ttk.Label(self.questions_panel,text='O contorno ainda não foi confirmado',
                                   style='Section.TLabel').pack(anchor='w')
                         self.preview_btn=ttk.Button(self.details_actions,text='Adicionar vista superior cotada',
-                                                    command=self.add_views,style='Accent.TButton')
+                                                    command=self.add_requested_views,style='Accent.TButton')
                         self.preview_btn.pack(side='left',pady=(4,0))
-                        self.ai_btn.configure(text='Gerar 3D com IA local')
+                        self.ai_btn.configure(text='Gerar 3D')
                         self.status.set('Cotas externas lidas. O desenho ainda não confirma a forma em 3D.')
                     self.progress_finish('questions')
                     self.note('\n'.join(warnings))
@@ -536,7 +572,7 @@ class App(tk.Tk):
                 else:
                     questions=[label for key,label in CABINET_FIELDS.items()
                                if key in ('largura_mm','altura_mm','profundidade_mm') and any(label in w and 'estimada' in w for w in warnings)]
-                    self.show_questions(questions or ['Confirme as cotas estimadas para gerar o modelo definitivo.'])
+                    self.show_questions(questions or ['Adicione um desenho com as cotas externas explícitas.'])
                 self.render();self.progress_finish('success')
                 self.progress_title.set('Prévia com medidas estimadas')
                 self.note('Confira as cotas estimadas antes da exportação.\n'+'\n'.join(warnings))
@@ -546,12 +582,12 @@ class App(tk.Tk):
                 self.visual_draft=None; self.preview_meta=meta; self.spec=spec; self.parts=parts; self.confirm.set(False)
                 self.show_cabinet(meta,manual); self.render(); self.progress_finish('success')
                 self.progress_title.set('Prévia do armário pronta')
-                self.ai_btn.configure(text='Aplicar cotas na prévia')
+                self.ai_btn.configure(text='Gerar novamente')
                 self.note('PRÉVIA • não usar para fabricação.\n'+'\n'.join(warnings))
                 self.status.set(f'{len(parts)} peças • {spec.largura*10:g} × {spec.altura*10:g} × {spec.profundidade*10:g} mm')
                 return
             self.clear_questions(); self.preview_meta=None; self.visual_draft=None
-            self.ai_btn.configure(text='Gerar 3D com IA local'); self.ai_session={}; self.spec=spec; self.parts=parts; self.confirm.set(False); self.render(); self.progress_finish('success')
+            self.ai_btn.configure(text='Gerar 3D'); self.ai_session={}; self.spec=spec; self.parts=parts; self.confirm.set(False); self.render(); self.progress_finish('success')
             overlaps=[]
             for i,p in enumerate(parts):
                 for q in parts[i+1:]:
