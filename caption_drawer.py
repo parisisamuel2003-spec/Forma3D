@@ -3,6 +3,7 @@ import re
 
 from caption_panel import _ANY_TUPLE, _PAIR, _FACT, _SEP, _mm
 from labelled_dimensions import normalized
+import drawer_details
 
 _TITLE = re.compile(r'(?m)^[ \t]*(?:[0-9]{1,2}(?:[.)–-][ \t]*|[ \t]+))?gaveteiro\b')
 _ORDER = re.compile(r'\s*\(\s*(l)\s*(?:[x×]\s*)?([ap])\s*(?:[x×]\s*)?([ap])\s*\)')
@@ -24,7 +25,8 @@ def _number(v):
 
 def preview(text, known=None, conflicts=()):
     """Return the preview and verified axes, never pieces ready to export."""
-    s = normalized(text)
+    caption, views = drawer_details.split_caption(text)
+    s = normalized(caption)
     if len(_TITLE.findall(s)) != 1 or _OTHER.search(s) or conflicts:
         return None
     tuples = list(_ANY_TUPLE.finditer(s))
@@ -64,4 +66,22 @@ def preview(text, known=None, conflicts=()):
                                 'button':'Adicionar vistas cotadas do gaveteiro',
                                 'status':'Prévia externa do gaveteiro. Faltam as divisões.',
                                 'note':summary+' '+note}}
+    if views:
+        pieces,problem=drawer_details.parts(views,(w,d,h),count)
+        detail=result['caption_detail']
+        if pieces:
+            confirmed=sum(p['name'].startswith('Frente ') for p in pieces)
+            dividers=len(pieces)-confirmed
+            per_piece=f'Peças conferidas: {confirmed} frente(s), {dividers} divisória(s).'
+            summary=summary.replace(', sem cotar as divisões.','.')
+            if count and confirmed<count:
+                per_piece+=f' Falta cotar {count-confirmed} frente(s).'
+            result['visual_draft']['model']=drawer_details.model(pieces)
+            result['warnings']=[summary,per_piece]
+            result['questions']=[drawer_details.NEXT]
+            detail.update(heading='Frentes e divisórias cotadas',status='Prévia parcial das peças cotadas.',
+                          note=' '.join((summary,per_piece,drawer_details.NEXT)))
+        else:
+            result['questions']=[problem]
+            detail['note']=summary+' '+problem
     return result,dims

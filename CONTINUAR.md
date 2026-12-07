@@ -93,6 +93,13 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - No Windows pessoal de 8 GB, os dois gaveteiros da mesma página autorizada foram selecionados separadamente na interface Tk. As três cotas e a contagem de cada um bateram com o gabarito privado; nenhum acionou OCR, Qwen ou a exportação. Importar e preparar a prévia da página levou cerca de 0,06 s na medição sem janela. O arquivo do app instalado 0.6.15 não mudou.
 - Bateria Windows: 166 passaram e 5 pulados. Testes focados: `python -m unittest -v test_caption_drawer test_pdf_caption_items test_caption_panel`. A próxima etapa é reconhecer frentes e divisórias em uma vista frontal cotada e conferir as espessuras em corte, antes de oferecer um SKP editável.
 
+## Peças cotadas em vista frontal e corte lateral
+
+- Prova inicial com PDF nativo: o mesmo bloco de legenda precisa conter a origem comum (canto inferior esquerdo frontal), a vista frontal cotada e o corte lateral cotado. A vista frontal dá X, Z, L e A de cada peça numerada; o corte dá Y e P da mesma peça. Frente e divisória são chaves separadas e os valores precisam trazer unidade. Veja o exemplo sintético em `test_drawer_details.py`.
+- A candidata valida origem, correspondência entre vistas, limites, cotas conflitantes, sobreposição e contagem declarada. Se algo não confere, mantém só o volume externo e indica por quê. Não junta anotações de dois itens. As peças medidas aparecem em prévia parcial; gavetas completas, corpo e ferragens ainda não são produzidos nem exportados por esta via.
+- Um desenho fictício foi importado pelo fluxo da interface Tk no Windows e gerou duas frentes e uma divisória corretas, sem IA. Em teste interno do gravador, o mesmo conjunto preservou três componentes separados em SKP; não foi aberto no SketchUp e não é um arquivo de fabricação. No PDF autorizado, as legendas só dão medidas externas e contagens, então o app preserva apenas essas prévias.
+- Windows: 171 testes passaram, 5 pulados. A instalação 0.6.15 permaneceu intacta. Próximo: aceitar anotações de vistas em arquivos/páginas distintos quando houver identificação inequívoca do mesmo item, sem exigir marcações de posição inventadas. Depois disso, provar um gaveteiro completamente cotado até o SketchUp.
+
 ## Como provar que o pacote roda offline
 
 - No pacote exato distribuído ao piloto, registrar arquivo e hash, versão do Windows, RAM e tempo. Em sessão de teste isolada sem internet externa e com loopback local, separar os resultados de três verificações: primeira abertura limpa; OCR local até o SKP editável reaberto; uma referência com gabarito que efetivamente aciona o modelo local.
