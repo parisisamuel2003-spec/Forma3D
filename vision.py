@@ -10,6 +10,7 @@ import semicircular_panel
 import native_panel
 import advanced_panel
 import pdf_caption_items
+import drawer_view_links
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
 from technical_base import analysis_context
@@ -44,6 +45,8 @@ def load_reference(path,page=0):
                 separated,ready=pdf_caption_items.inspect(pg)
                 if separated: im.info['forma3d_catalog_items']=separated
                 if ready: im.info['forma3d_caption_ready']=ready
+                if not pg.rotation and drawer_view_links.reference(native_text):
+                    im.info['forma3d_tagged_native_view']=native_text
             # A scan without a text layer must take the same OCR path as an image.
             text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
             return im,text,len(doc)
@@ -267,12 +270,18 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         if separated:=im.info.get('forma3d_catalog_items'):
             notify('5/5 • Legendas separadas por móvel')
             return pdf_caption_items.choose(separated)
-        if (not (extra_views or dimensions_entered or instructions.strip())
-                and (caption:=im.info.get('forma3d_caption_ready'))):
-            result,axes=caption
-            session.update(questions=result['questions'],dimension_evidence=axes)
-            notify('5/5 • Prévia pelas cotas da legenda')
-            return result
+        if not (dimensions_entered or instructions.strip()) and (caption:=im.info.get('forma3d_caption_ready')):
+            if extra_views and caption[0].get('caption_link'):
+                result,axes=drawer_view_links.combine(
+                    caption,[view.info.get('forma3d_tagged_native_view') for view,_ in extra_views])
+                session.update(questions=result['questions'],dimension_evidence=axes)
+                notify('5/5 • Cotas das vistas conferidas localmente')
+                return result
+            if not extra_views:
+                result,axes=caption
+                session.update(questions=result['questions'],dimension_evidence=axes)
+                notify('5/5 • Prévia pelas cotas da legenda')
+                return result
     if im is not None and not (manual_cabinet or extra_views or user_dimensions):
         proof=im.info.get('forma3d_native_panel')
         if isinstance(proof,dict) and (not instructions.strip() or session.get('native_panel_active')):

@@ -17,8 +17,10 @@ from export_files import free_stem, write_new_file
 
 def caption_route(image, *, edited=False, extra=()):
     info=getattr(image,'info',None)
-    return isinstance(info,dict) and bool(info.get('forma3d_catalog_items') or
-                                          (info.get('forma3d_caption_ready') and not (edited or extra)))
+    if not isinstance(info,dict): return False
+    ready=info.get('forma3d_caption_ready')
+    return bool(info.get('forma3d_catalog_items') or
+                (ready and not edited and (not extra or ready[0].get('caption_link'))))
 
 
 class ScrollFrame(ttk.Frame):

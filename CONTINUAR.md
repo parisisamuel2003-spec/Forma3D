@@ -100,6 +100,12 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - Um desenho fictício foi importado pelo fluxo da interface Tk no Windows e gerou duas frentes e uma divisória corretas, sem IA. Em teste interno do gravador, o mesmo conjunto preservou três componentes separados em SKP; não foi aberto no SketchUp e não é um arquivo de fabricação. No PDF autorizado, as legendas só dão medidas externas e contagens, então o app preserva apenas essas prévias.
 - Windows: 171 testes passaram, 5 pulados. A instalação 0.6.15 permaneceu intacta. Próximo: aceitar anotações de vistas em arquivos/páginas distintos quando houver identificação inequívoca do mesmo item, sem exigir marcações de posição inventadas. Depois disso, provar um gaveteiro completamente cotado até o SketchUp.
 
+## Vista frontal e corte em PDFs separados
+
+- Em uma cópia de teste no notebook pessoal, o fluxo **Adicionar vistas cotadas do gaveteiro** cruzou o PDF principal, a vista frontal e o corte lateral sem iniciar OCR, Qwen ou configuração de IA. Os três PDFs precisam ter texto nativo, o mesmo código explícito `Referência do móvel: …`, e, nos PDFs de detalhe, a origem e as peças identificadas como na prova anterior. Não usar o nome do arquivo, contagem ou posição na página como identificação. Nesta etapa, só um gaveteiro no PDF principal; não há fusão automática a partir da lista de uma folha com vários itens.
+- O teste fictício gerou duas frentes e uma divisória idênticas nas duas ordens de envio. Referência, origem ou cotas conflitantes e vista faltante preservam a última prévia segura e exibem o motivo. A exportação do conjunto incompleto continua travada.
+- Reproduzir com `python -m unittest -v test_drawer_view_links`. Bateria Windows: 175 passaram e 5 foram pulados. A instalação 0.6.15 permaneceu intacta. O PDF real original continua só com as duas prévias externas, porque não traz essas vistas cotadas. No próximo passo, comprovar a leitura em uma prancha de marcenaria real com vista frontal/corte, antes de aceitar formatos menos estruturados.
+
 ## Como provar que o pacote roda offline
 
 - No pacote exato distribuído ao piloto, registrar arquivo e hash, versão do Windows, RAM e tempo. Em sessão de teste isolada sem internet externa e com loopback local, separar os resultados de três verificações: primeira abertura limpa; OCR local até o SKP editável reaberto; uma referência com gabarito que efetivamente aciona o modelo local.

@@ -4,6 +4,7 @@ import re
 from caption_panel import _ANY_TUPLE, _PAIR, _FACT, _SEP, _mm
 from labelled_dimensions import normalized
 import drawer_details
+import drawer_view_links
 
 _TITLE = re.compile(r'(?m)^[ \t]*(?:[0-9]{1,2}(?:[.)–-][ \t]*|[ \t]+))?gaveteiro\b')
 _ORDER = re.compile(r'\s*\(\s*(l)\s*(?:[x×]\s*)?([ap])\s*(?:[x×]\s*)?([ap])\s*\)')
@@ -66,6 +67,8 @@ def preview(text, known=None, conflicts=()):
                                 'button':'Adicionar vistas cotadas do gaveteiro',
                                 'status':'Prévia externa do gaveteiro. Faltam as divisões.',
                                 'note':summary+' '+note}}
+    if item_id:=drawer_view_links.reference(caption):
+        result['caption_link']={'id':item_id,'source':text}
     if views:
         pieces,problem=drawer_details.parts(views,(w,d,h),count)
         detail=result['caption_detail']
@@ -77,6 +80,7 @@ def preview(text, known=None, conflicts=()):
             if count and confirmed<count:
                 per_piece+=f' Falta cotar {count-confirmed} frente(s).'
             result['visual_draft']['model']=drawer_details.model(pieces)
+            result['caption_verified_views']=True
             result['warnings']=[summary,per_piece]
             result['questions']=[drawer_details.NEXT]
             detail.update(heading='Frentes e divisórias cotadas',status='Prévia parcial das peças cotadas.',
