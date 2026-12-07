@@ -2,7 +2,10 @@ name: Forma3D Windows panel live OCR+9B
 on:
   push:
     branches: [forma3d-qa-painel-real]
-    paths: [.github/workflows/qa-ai-diagnostic.yml, qa_ai_diagnostic.py, qa_ai_diagnostic.ps1]
+    paths: [.github/workflows/qa-ai-diagnostic.yml, qa_ai_diagnostic.py, qa_ai_diagnostic.ps1, single_panel.py]
+concurrency:
+  group: forma3d-panel-live
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
