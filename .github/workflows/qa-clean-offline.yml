@@ -1,0 +1,42 @@
+name: Forma3D clean offline installation QA
+on:
+  push:
+    branches: [forma3d-qa-instalacao-limpa]
+    paths: [.github/workflows/qa-clean-offline.yml, build_offline.ps1, qa_first_use.py]
+permissions:
+  contents: read
+concurrency:
+  group: forma3d-clean-offline-qa
+  cancel-in-progress: true
+jobs:
+  clean_install:
+    runs-on: windows-2022
+    timeout-minutes: 75
+    env:
+      FORMA3D_CLEAN_QA: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Preparar compilador
+        shell: powershell
+        run: |
+          $iscc = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc)) {
+            choco upgrade innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Falha no compilador do instalador.' }
+          }
+      - name: Montar e verificar instalação isolada
+        shell: powershell
+        run: .\build_offline.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Forma3D-relatorio-instalacao-limpa
+          path: |
+            clean_qa_flow.json
+            clean_qa_ai.txt
+            output/Forma3D_Offline_SHA256.txt
+          retention-days: 5
+          if-no-files-found: ignore

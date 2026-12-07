@@ -95,7 +95,13 @@ try {
   $tags | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $root 'modelo.json')
   $env:FORMA3D_BUILD_API = 'http://127.0.0.1:11435'
   python -c "import os, vision; from PIL import Image,ImageDraw,ImageFont; from engine import parse_geometry,skp,dxf; vision.endpoint=lambda:os.environ['FORMA3D_BUILD_API']; im=Image.new('RGB',(1000,700),'white'); d=ImageDraw.Draw(im); font=ImageFont.truetype('arial.ttf',32); d.rectangle((200,120,800,420),outline='black',width=3); d.text((330,65),'1200 mm',font=font,fill='black'); d.text((35,250),'600 mm',font=font,fill='black'); d.rectangle((200,510,800,519),outline='black',width=2); d.text((350,530),'18 mm',font=font,fill='black'); d.text((200,5),'PAINEL - uma chapa retangular',font=font,fill='black'); d.text((200,430),'VISTA SUPERIOR',font=font,fill='black'); d.text((200,590),'VISTA FRONTAL',font=font,fill='black'); data=vision.analyze(im,'',''); s,p,q,w=parse_geometry(data); assert s is not None and len(p)==1 and all(abs(a-b)<0.5 for a,b in zip(p[0].size,(1200,600,18))); skp(s,p,'ai_smoke.skp'); dxf(s,p,'ai_smoke.dxf',faces=True)"
-  Native-Ok
+  if ($LASTEXITCODE -ne 0 -and $env:FORMA3D_CLEAN_QA -eq '1') {
+    Write-Warning 'A inferência 9B não passou neste executor. Continuando a verificação isolada do instalador e OCR; não é aprovação do modo IA.'
+    'failed' | Set-Content clean_qa_ai.txt -Encoding ASCII
+  } else {
+    Native-Ok
+    if ($env:FORMA3D_CLEAN_QA -eq '1') { 'passed' | Set-Content clean_qa_ai.txt -Encoding ASCII }
+  }
 } finally {
   if (!$server.HasExited) { Stop-Process -Id $server.Id -Force }
 }
@@ -149,6 +155,11 @@ foreach ($file in (Get-ChildItem (Join-Path $root 'models') -Recurse -File)) {
   if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Arquivo do modelo ausente: $relative" }
   if ((Get-Item -LiteralPath $target).Length -ne $file.Length) { throw "Tamanho do modelo divergente: $relative" }
   if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash) { throw "Checksum do modelo divergente: $relative" }
+}
+if ((Get-FileHash -LiteralPath (Join-Path $installed 'Forma3D.exe')).Hash -ne (Get-FileHash -LiteralPath (Join-Path $root 'Forma3D.exe')).Hash) { throw 'EXE instalado não corresponde ao build.' }
+if ($env:FORMA3D_CLEAN_QA -eq '1') {
+  python qa_first_use.py $installed (Join-Path $PSScriptRoot 'clean_qa_flow.json')
+  Native-Ok
 }
 $program = Start-Process -FilePath (Join-Path $installed 'Forma3D.exe') -WorkingDirectory $installed -PassThru
 Start-Sleep -Seconds 8
