@@ -13,6 +13,7 @@ from profile_geometry import signed_area
 from vision import analyze
 
 OUTLINE=[[0,0],[1200,0],[1200,400],[450,400],[450,900],[0,900]]
+U_OUTLINE=[[0,0],[1200,0],[1200,900],[900,900],[900,310],[360,310],[360,900],[0,900]]
 
 def sample(plane='xy',outline=OUTLINE):
     size={'xy':[1200,900,18],'xz':[1200,18,900],'yz':[18,1200,900]}[plane]
@@ -57,7 +58,7 @@ class Profiles(TestCase):
             parsed=SkpFile.open(root/'tampo.skp').parse()
             self.assertEqual(len(parsed.root.instances),1)
             component=next(iter(parsed.definitions.values()))
-            self.assertEqual(len(component.faces),14)
+            self.assertEqual(len(component.faces),8)
             coords=[tuple(round(n*25.4,3) for n in (v.x,v.y,v.z)) for v in component.vertices.values()]
             self.assertIn((450,400,18),coords)
             self.assertNotIn((1200,900,18),coords)
@@ -69,6 +70,36 @@ class Profiles(TestCase):
             raw=(root/'tampo.stl').read_bytes()
             self.assertEqual(struct.unpack_from('<I',raw,80)[0],20)
             with self.assertRaisesRegex(ValueError,'CSV'): cutlist(p,root/'pecas.csv')
+    def test_skp_concavo_sem_diagonais_com_bordas_e_normais_corretas(self):
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/'recorte.skp'
+            for modern in (True,False):
+                for outline in (OUTLINE,U_OUTLINE):
+                    for plane,axis in (('xy',2),('xz',1),('yz',0)):
+                        with self.subTest(modern=modern,plane=plane,vertices=len(outline)):
+                            spec,parts,_,_=parse_geometry(sample(plane,outline))
+                            skp(spec,parts,path,modern=modern)
+                            component=next(iter(SkpFile.open(path).parse().definitions.values()))
+                            n=len(outline)
+                            self.assertEqual(len(component.faces),n+2)
+                            point=lambda vid: tuple(round(v*25.4,4) for v in
+                                (component.vertices[vid].x,component.vertices[vid].y,component.vertices[vid].z))
+                            self.assertEqual({frozenset((point(e.v1_id),point(e.v2_id))) for e in component.edges.values()},
+                                {frozenset((parts[0].points[a],parts[0].points[b]))
+                                 for k in range(n) for a,b in ((k,(k+1)%n),(k+n,(k+1)%n+n),(k,k+n))})
+                            caps=[f for f in component.faces.values() if len(f.loops[0])==n]
+                            self.assertEqual(len(caps),2)
+                            for f in caps:
+                                self.assertEqual(len(f.loops),1)
+                                ring=[]
+                                for eid,direction in f.loops[0]:
+                                    edge=component.edges[eid]
+                                    ring.append(point(edge.v1_id if direction==1 else edge.v2_id))
+                                coords={p[axis] for p in ring}
+                                self.assertEqual(len(coords),1)
+                                self.assertAlmostEqual(f.normal[axis],1 if coords.pop() else -1)
+                                polygon=[tuple(v for j,v in enumerate(p) if j!=axis) for p in ring]
+                                self.assertAlmostEqual(abs(signed_area(polygon)),signed_area(outline))
     def test_fluxo_ia_retorna_perfil_em_vez_de_caixa(self):
         facts={'views':['superior'],'dimensions':['1200 e 900'],'components':['tampo em L'],'uncertainties':[],
                'visual_volume':{'largura_mm':1200,'profundidade_mm':900,'altura_mm':18}}
