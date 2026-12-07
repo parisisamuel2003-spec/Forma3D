@@ -336,15 +336,25 @@ class App(tk.Tk):
             if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
             vals=items[index].get('axis_order_mm')
             if not vals:return
-            listed=' × '.join(f'{v:g}' for v in vals)
-            order=simpledialog.askstring('Confirmar ordem das cotas',
-                     f'A legenda indica {listed} mm. Digite as letras na ordem em que as medidas aparecem.\nL = largura, A = altura, P = profundidade. Exemplo: LAP.',parent=self)
+            entry=items[index]
+            order=entry.get('axis_order')
+            if not order:
+                listed=' × '.join(f'{v:g}' for v in vals)
+                order=simpledialog.askstring('Confirmar ordem das cotas',
+                         f'A legenda indica {listed} mm. Digite as letras na ordem em que as medidas aparecem.\nL = largura, A = altura, P = profundidade. Exemplo: LAP.',parent=self)
             if order is None or revision!=self.analysis_revision or menu.current()!=index:return
-            draft=catalog_volume('estante',vals,''.join(order.lower().split()))
-            if not draft:return self.error('Informe L, A e P uma vez cada, na ordem da legenda.')
-            verified[index]=draft
+            order=''.join(order.lower().split())
+            if not catalog_volume('estante',vals,order):
+                return self.error('Informe L, A e P uma vez cada, na ordem da legenda.')
+            scope=None
+            if entry.get('scope_required'):
+                single=messagebox.askyesnocancel('O que a legenda mede?',
+                        'Essas três cotas são de uma estante só?\n\nSim: uma estante.\nNão: o conjunto todo.',parent=self)
+                if single is None or revision!=self.analysis_revision or menu.current()!=index:return
+                scope='unidade' if single else 'conjunto'
+            verified[index]=catalog_volume('estante',vals,order,scope)
             selected(None)
-        axis_btn=ttk.Button(self.questions_panel,text='Confirmar ordem das cotas',command=confirm_order,state='disabled')
+        axis_btn=ttk.Button(self.questions_panel,text='Confirmar cotas da estante',command=confirm_order,state='disabled')
         axis_btn.pack(anchor='w',pady=(4,0))
         def selected(_event):
             if revision!=self.analysis_revision or self.busy:return

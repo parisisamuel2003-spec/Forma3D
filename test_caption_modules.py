@@ -7,6 +7,8 @@ class CatalogModules(TestCase):
     result=inspect('02 Estantes: 1,34m x 2,05m x 0,51m com MDF Branco 29mm',{},(),[0,0,1,1])
     self.assertEqual(len(result),1)
     self.assertIsNone(result[0]['draft'])
+    self.assertTrue(result[0]['scope_required'])
+    self.assertEqual(draft('estante',result[0]['axis_order_mm'],'lap','conjunto')['reference_scope'],'conjunto')
     vals=result[0]['axis_order_mm']
     self.assertIsNone(draft('estante',vals,'LAP'))
     self.assertIsNone(draft('estante',vals,'llp'))

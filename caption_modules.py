@@ -13,7 +13,7 @@ _AXES={'l':'largura_mm','a':'altura_mm','p':'profundidade_mm'}
 _NEXT='Para modelar as peças, importe a vista frontal e o corte cotados do item. Não foram inferidos encaixes, portas ou alturas das prateleiras.'
 
 
-def draft(source, ordered, order):
+def draft(source, ordered, order, scope=None):
     if source not in ('estante','armario') or len(order)!=3 or set(order)!=set('lap'):
         return None
     vals=dict(zip(order,ordered))
@@ -23,6 +23,8 @@ def draft(source, ordered, order):
     if not preview.get('model'):
         return None
     preview.update(kind='partial',native_reference_volume=source)
+    if source=='estante' and scope in ('unidade','conjunto'):
+        preview['reference_scope']=scope
     return preview
 
 
@@ -68,16 +70,20 @@ def inspect(text, known, conflicts, focus):
     if known and not order:
         return []
     entries=[]
+    needs_scope=title[1]=='estantes'
     for i,v in enumerate(values,1):
         pretty='Estante' if source=='estante' else 'Armário'
         label=pretty+(f' · trecho cotado {i} de {len(values)}' if len(values)>1 else '')
         msg=_NEXT if order else 'A legenda tem três medidas, mas não informa a ordem dos eixos.'
         if len(values)>1:
             msg='Use este volume separadamente: a ordem de montagem e a posição dos trechos não foram confirmadas. '+msg
-        evidence=draft(source,v,order)
+        if needs_scope:
+            msg += ' Confirme se a medida é de uma estante ou do conjunto.'
+        evidence=None if needs_scope else draft(source,v,order)
         if len(values)>1 and evidence:
             evidence['reference_section']=i
         entries.append({'label':label,'focus':focus,'draft':evidence,
              'status':'Volume externo de referência. Detalhes internos pendentes.',
-             'note':msg, 'axis_order_mm':None if order else v})
+             'note':msg, 'axis_order_mm':v if needs_scope or not order else None,
+             'axis_order':order,'scope_required':needs_scope})
     return entries

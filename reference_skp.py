@@ -39,12 +39,15 @@ def write_reference_skp(draft, folder):
     source, dims = reference
     section = draft.get('reference_section')
     segment = f'Trecho {section:02d}' if source=='armario' and type(section) is int and 1<=section<=8 else ''
+    scope=draft.get('reference_scope')
+    if source=='estante' and scope in ('unidade','conjunto'):
+        segment=scope.title()
     name = f'REFERENCIA APENAS - NAO FABRICAR - {_NAMES[source]}' + (f' - {segment}' if segment else '')
     model={'unit':'mm','questions':[],'warnings':[],'overall_mm':list(dims),
            'pieces':[{'name':name,'shape':'box','origin_mm':[0,0,0],'size_mm':list(dims)}]}
     spec, parts, _, _ = parse_geometry(model)
     folder = Path(folder)
-    base = 'Forma3D_REFERENCIA_NAO_FABRICAR_' + _NAMES[source] + (f'_Trecho_{section:02d}' if segment else '')
+    base = 'Forma3D_REFERENCIA_NAO_FABRICAR_' + _NAMES[source] + ('_'+segment.replace(' ','_') if segment else '')
     suffix = '.skp'
     target = folder / (free_stem(folder,base,[suffix]) + suffix)
     write_new_file(target, lambda path: skp(spec,parts,path))
