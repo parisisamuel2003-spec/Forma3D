@@ -1,0 +1,41 @@
+# Forma3D: como retomar
+
+Última conferência: 07/12/2026. Este arquivo é o ponto de retomada do projeto. Não depende de uma conversa anterior.
+
+## Ponto de partida
+
+- **Instalado e conferido no Windows:** 0.6.15, branch `forma3d-0615-tampo-curvo-local`, código `d2ad8f8c55c4144a9aacc8957e31cdcac1c943f7`. O tampo semicircular foi exportado da instalação real e aberto no SketchUp 2025 como um componente editável. A versão 0.6.13 e a sessão anterior estão guardadas para retorno.
+- **Próxima candidata, ainda não instalada:** branch `forma3d-qa-pdf-rapido`, código testado `290fc10a77d4205d2681a9e58b12577d6dcc413b`. Use esta como base para o próximo trabalho, não o código antigo da branch principal.
+- **ML de cotas:** branch `forma3d-experimento-cotas-ml`, commit `ea43252f68f9ac3a1d11b002b760f47c0f8817c8`. Protótipo de diagnóstico, desligado no produto. Na prova sintética, o primeiro palpite acertou 1.250 de 1.400; entre 776 sugestões aceitas pelo filtro, 25 estavam erradas. Não usar essas sugestões para preencher medidas automaticamente.
+
+## O que o app faz e o que ainda falta
+
+Objetivo: impor o mínimo de trabalho à pessoa. Importar PDF ou foto cotada, conferir medidas, perguntar só o necessário e exportar o móvel em peças editáveis para o SketchUp. Trabalhar offline e medir o desempenho no Windows com 8 GB de RAM.
+
+- `app.py`: entrada, perguntas, prévia e fluxo de exportação.
+- `vision.py`: PDF/OCR, evidências, cache por referência e uso do Qwen quando necessário.
+- `native_panel.py`: leitura vetorial conservadora de uma chapa retangular em duas vistas. Se falta uma cota, destaca a vista correspondente, pede só aquela medida e retoma sem reler a referência.
+- `engine.py` e `profile_geometry.py`: validação geométrica e exportação. A prévia de tampo semicircular não significa suporte a curvas livres ou a móveis complexos completos.
+- Última rodada da candidata em Windows: **72 passaram e 3 não rodaram**. Num PDF sintético, uma pergunta sobre profundidade levou ao SKP de 1240 × 567 × 24 mm. Num único rastrinho sintético com bastante margem branca, OCR de 0,278 s para 0,065 s. Não generalizar esses tempos para projetos reais.
+- Não tratar estimativa, sugestão de ML ou caixa envolvente como medida confirmada. Cancelar o atalho se houver conflito ou a peça não for reconhecida; nunca liberar um modelo incompleto como técnico.
+
+## Próxima rodada
+
+1. Comparar a 0.6.15 e a candidata nos **mesmos desenhos inéditos**, dando prioridade a PDFs reais autorizados: chapa em formatos diferentes, armário, bancada em L e curva. Incluir cota ausente, conflito, furo e contorno não suportado.
+2. Registrar por desenho: cotas corretas, perguntas necessárias/desnecessárias, tempo até exportar, memória no PC de 8 GB e componentes do SKP. Abrir um SKP representativo no SketchUp; não confundir validação por biblioteca com teste visual.
+3. Só depois gerar e experimentar a atualização no Windows. Manter um retorno para a última versão estável; preservar modelo local, OCR e projetos. Limpar apenas instaladores antigos de teste após validar a atualização.
+4. A cota de armazenamento do GitHub Actions já atingiu 100%. Preferir testes e compilação locais; não disparar compilação hospedada, enviar novos instaladores ao Actions ou mudar cobrança sem autorização.
+
+## Teste reproducível de partida
+
+Em ambiente Python 3.12 isolado, instalar `requirements.txt` e `openskp==1.8.0`. Usar os dados de OCR português/inglês da instalação para testes reais e rodar no Windows para os testes da interface:
+
+```text
+python -m unittest -v test_native_panel test_semicircular_panel test_focused_live_references test_interface_focused test_single_panel test_auto_reference test_resume test_round_table test_geometry_evidence test_export_files test_export_layout test_profile_geometry
+```
+
+Anotar o que foi pulado e por quê. Não confundir uma execução bem-sucedida dos testes com uma instalação ou lançamento comercial.
+
+## Manter este arquivo atualizado
+
+Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa: última versão realmente instalada, commit testado, resultados/limitações, próximo passo executável e forma de retornar à versão estável. Quando a branch ativa mudar, atualizar também o ponteiro `CONTINUAR.md` na branch principal. Guardar só o necessário para retomar; não incluir credenciais, dados de clientes ou desenhos privados.
