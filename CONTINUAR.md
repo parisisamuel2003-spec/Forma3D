@@ -36,6 +36,10 @@ Objetivo: impor o mínimo de trabalho à pessoa. Importar PDF ou foto cotada, co
 - Dois controles continuaram sem exportação: balcão em U feito de dois módulos e curvo com furo fechado. Não confundir bloqueio seguro com suporte a esses móveis, nem o teste determinístico com desempenho do Qwen.
 - Em ambiente isolado, 94 passaram e 8 foram pulados; o código ainda não foi compilado ou instalado no Windows. Para repetir: `python complex_reference_suite.py` e `python -m unittest -v test_advanced_panel`. A leitura do SKP foi verificada por software; falta abrir um arquivo novo dessa candidata no SketchUp real.
 
+## Pacote portátil de avaliação
+
+Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b0cce2a5d6db2e0235c69806b13e15c65e93ed390716003b94984e4469fe3b3c`). Usa a versão validada 0.6.15 e foi conferido ao abrir em uma pasta separada no PC pessoal. Não é o build de complexidade. Inclui dois PDFs fictícios, OCR em português/inglês, instruções e avisos de licenças. Não inclui instalador, Ollama ou Qwen, não inicia download e serve para o fluxo simples de prévia e SKP. Não foi executado no PC corporativo, e qualquer teste lá depende da política da empresa. Não usar arquivos de clientes para essa avaliação.
+
 ## Próxima rodada
 
 1. Comparar a 0.6.15 e a candidata nos **mesmos desenhos inéditos**, dando prioridade a PDFs reais autorizados: chapa em formatos diferentes, armário, bancada em L e curva. Incluir cota ausente, conflito, furo e contorno não suportado.
