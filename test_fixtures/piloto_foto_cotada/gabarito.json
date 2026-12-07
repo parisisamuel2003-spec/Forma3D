@@ -1,0 +1,62 @@
+[
+  {
+    "id": "P01",
+    "tipo": "painel",
+    "confirmadas_mm": {
+      "largura": 1274,
+      "altura": 603,
+      "espessura": 22
+    },
+    "esperado": "modelo",
+    "perguntas": [],
+    "skp": {
+      "componentes": 1,
+      "dimensoes_xyz_mm": [
+        1274,
+        22,
+        603
+      ]
+    }
+  },
+  {
+    "id": "P02",
+    "tipo": "painel",
+    "confirmadas_mm": {
+      "largura": 983,
+      "altura": 481
+    },
+    "esperado": "pergunta",
+    "perguntas": [
+      "espessura"
+    ],
+    "exportacao_antes_da_resposta": false,
+    "resposta_teste_mm": 17,
+    "skp": {
+      "componentes": 1,
+      "dimensoes_xyz_mm": [
+        983,
+        17,
+        481
+      ]
+    }
+  },
+  {
+    "id": "P03",
+    "tipo": "painel",
+    "confirmadas_mm": {
+      "altura": 537,
+      "espessura": 19
+    },
+    "conflitos_mm": {
+      "largura": [
+        1168,
+        1186
+      ]
+    },
+    "esperado": "bloqueio",
+    "perguntas": [
+      "largura"
+    ],
+    "exportacao_antes_da_resposta": false
+  }
+]

@@ -133,6 +133,11 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - Windows pessoal de 8 GB, depois da correção: PDF nativo **25/25**, escaneado **25/25**, JPEG simulado **24/25**. A única omissão foi uma contagem de prateleiras. Nenhum valor errado/inventado; nos dois formatos rastreados as seis perguntas de medida previstas foram as únicas feitas. O controle de dois móveis no mesmo recorte foi rejeitado pelos três caminhos. Doze testes focados passaram.
 - Uma e duas passagens tiveram os mesmos totais no lote final. Teste unitário bloqueou um dígito discordante, mas executar duas vezes o mesmo motor pode repetir o mesmo erro. A concordância só vale para prévia assistida, não autoriza exportar. Foi simulação, não foto real; não alterar a instalação 0.6.15. Próxima prova: imagens reais autorizadas e cotas em linhas/setas, além de desenhos maiores que não obedeçam a uma legenda padrão.
 
+## Piloto físico de cotas em linhas
+
+- [Pranchas e roteiro](test_fixtures/piloto_foto_cotada/README.md): três painéis fictícios imprimíveis, sem legenda de dimensões, com caso completo, sem espessura e com largura em conflito. Compare fotos de frente e inclinadas, mantendo o gabarito fora do aplicativo; abra e meça no SketchUp os SKPs esperados.
+- Material preparado sem o Dell, com conferência estática dos rótulos contra o gabarito. Impressão, captura física, importação e SKP ainda não executados; sem alterações na candidata executável ou na instalação 0.6.15.
+
 ## Como provar que o pacote roda offline
 
 - No pacote exato distribuído ao piloto, registrar arquivo e hash, versão do Windows, RAM e tempo. Em sessão de teste isolada sem internet externa e com loopback local, separar os resultados de três verificações: primeira abertura limpa; OCR local até o SKP editável reaberto; uma referência com gabarito que efetivamente aciona o modelo local.
