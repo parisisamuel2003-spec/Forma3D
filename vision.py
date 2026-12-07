@@ -6,6 +6,7 @@ from runtime import endpoint, MODEL, app_root
 from cabinet import FIELDS as CABINET_FIELDS, preview as cabinet_preview
 from visual_draft import provisional
 from single_panel import explicit as panel_explicit, weak_axes as panel_weak_axes, model as panel_model, Q as PANEL_DEPTH_QUESTION
+import semicircular_panel
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
 from technical_base import analysis_context
@@ -215,6 +216,17 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         return cabinet_preview({}, session.get('cabinet_base',{}), cabinet_answers, manual=True,
                                source_tiers=session.get('cabinet_base_sources',{}))
     dimensions_entered=bool(user_dimensions or cabinet_answers)
+    if 'semicircle_axes' in session and not (manual_cabinet or extra_views or user_dimensions):
+        axes=semicircular_panel.answer(session['semicircle_axes'],instructions)
+        if result:=semicircular_panel.model(axes):
+            session['questions']=result['questions']
+            notify('5/5 • Conferindo o contorno semicircular pelas cotas')
+            return result
+        # Preserve known evidence and clear only the answers which made an invalid solid.
+        if result:=semicircular_panel.model(session['semicircle_axes']):
+            session['questions']=result['questions']
+            result['warnings'].append('A cota informada não permite construir o tampo dentro dos limites.')
+            return result
     if session.get('single_panel_axes') and not (manual_cabinet or extra_views):
         dims={**session['single_panel_axes'],**(user_dimensions or {}),**(cabinet_answers or {})}
         for line in instructions.splitlines():
@@ -309,6 +321,14 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         footprint=identify_footprint(sources+[instructions])
         session['footprint']=footprint
         session['shape_sources']=sources
+        if not (manual_cabinet or instructions.strip() or dimensions_entered or len(inputs)!=1):
+            semi_text=text if text.strip() else (captured[0][2] or '')
+            axes=semicircular_panel.evidence(semi_text)
+            if axes is not None and (result:=semicircular_panel.model(axes)):
+                session['semicircle_axes']=axes
+                session['questions']=result['questions']
+                notify('5/5 • Conferindo o contorno semicircular pelas cotas')
+                return result
         if not (footprint or manual_cabinet or instructions.strip() or dimensions_entered or len(inputs)!=1):
             # Trust the source text when present; never fill explicit PDF gaps using uncertain OCR.
             panel_dims=panel_explicit(text if text.strip() else (captured[0][2] or ''))

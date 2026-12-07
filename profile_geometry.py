@@ -3,6 +3,8 @@ from dataclasses import dataclass
 import math
 
 EPS=1e-7
+# Bounded to keep profile validation and triangulation inexpensive.
+MAX_PROFILE_VERTICES=96
 PLANES={'xy':(0,1,2),'xz':(0,2,1),'yz':(1,2,0)}
 
 def cross(a,b,c):
@@ -58,7 +60,7 @@ class Profile:
 def read_profile(data,size):
     if not isinstance(data,dict) or data.get('plane') not in PLANES:raise ValueError('Perfil precisa indicar o plano xy, xz ou yz.')
     raw=data.get('points_mm')
-    if not isinstance(raw,(list,tuple)) or not 3<=len(raw)<=32:raise ValueError('Perfil precisa de 3 a 32 vértices.')
+    if not isinstance(raw,(list,tuple)) or not 3<=len(raw)<=MAX_PROFILE_VERTICES:raise ValueError(f'Perfil precisa de 3 a {MAX_PROFILE_VERTICES} vértices.')
     u,v,_=PLANES[data['plane']]
     points=[]
     for p in raw:
