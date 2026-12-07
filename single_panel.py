@@ -15,7 +15,12 @@ Q = 'Qual é a profundidade da chapa retangular, em mm?'
 
 def lines_for(raw):
     rows = [line.strip(' •*') for line in normalized(raw[:5000]).splitlines()]
-    end = next((i for i,line in enumerate(rows) if line.startswith('posicoes de cotas') or re.match(r'^\d{1,4},\d{1,4}:',line)),len(rows))
+    coord = re.compile(r'^\d{1,4},\d{1,4}:\s+\S')
+    header = lambda line: line.startswith('posicoes de cotas (') and line.endswith(':')
+    end = next((i for i,line in enumerate(rows) if header(line) or coord.match(line)),len(rows))
+    tail = rows[end+1:] if end<len(rows) and header(rows[end]) else rows[end:]
+    if any(line and not coord.match(line) for line in tail):
+        return []  # unexpected text after coordinates: do not hide a view or cota
     return [line for line in rows[:end] if line]
 
 def eligible(rows):

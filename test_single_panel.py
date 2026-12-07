@@ -44,6 +44,8 @@ class SinglePanelTests(unittest.TestCase):
         self.assertEqual(weak_axes(OCR,{**OBS,'cabinet':{'kind':'other','chapa_mm':80}}),{})
     def test_sparse_another_view_layout_not_accepted(self):
         self.assertEqual(weak_axes(OCR+'\nVISTA LATERAL',OBS),{})
+        self.assertEqual(weak_axes(OCR.replace('VISTA FRONTAL','VISTA FRONTAL\nVISTA LATERAL'),OBS),{})
+        self.assertEqual(explicit(EXPLICIT+'\n200,200: 1240\nLargura: 1240 mm'),{})
         self.assertEqual(weak_axes(OCR.replace('VISTA FRONTAL','Corte A-A'),OBS),{})
     def test_no_default_for_conflicts_or_holes(self):
         self.assertEqual(explicit(EXPLICIT+'\nLargura: 1240 mm'),{})
