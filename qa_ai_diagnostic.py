@@ -54,6 +54,17 @@ except Exception as exc:
 start = time.monotonic()
 session = {}
 try:
+    labeled = Image.new("RGB", (1250, 850), "white")
+    pen = ImageDraw.Draw(labeled)
+    pen.rectangle((120,80,780,420), outline="black", width=3)
+    labels = ("Chapa retangular unica", "Largura: 1177 mm", "Profundidade: 483 mm", "Espessura: 23 mm")
+    for i, label in enumerate(labels):
+        pen.text((140, 470+65*i), label, font=ImageFont.truetype("arial.ttf", 46), fill="black")
+    prior_calls = len(report["model_calls"])
+    tick = time.monotonic()
+    labeled_result = vision.analyze(labeled, "", "")
+    report["explicit_without_qwen"] = {"overall_mm": labeled_result.get("overall_mm"), "calls": len(report["model_calls"])-prior_calls, "s": round(time.monotonic()-tick, 2)}
+    assert report["explicit_without_qwen"]["overall_mm"]==[1177,483,23] and report["explicit_without_qwen"]["calls"]==0
     result = vision.analyze(im, "", "", progress=progress, session=session)
     report["result"] = result
     if result.get("questions") == [Q] and not result.get("pieces"):
