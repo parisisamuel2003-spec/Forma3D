@@ -175,6 +175,13 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 - Com o controle digital P02, a exportação depois da confirmação gerou um componente de seis faces, 983 × 17 × 481 mm. A biblioteca oficial do SketchUp 2025 carregou o arquivo, mediu os três eixos e aceitou mover o componente em memória; a transformação foi desfeita e nada foi salvo. A interface do SketchUp não confirmou a abertura nesta rodada.
 - Próximo: localizar foto física de um painel simples com gabarito completo, testar caminho positivo e parcial na interface da candidata, e abrir a saída na interface do SketchUp. Não confundir a foto negativa e o controle digital positivo com a mesma prova. Continuar sem substituir a versão instalada até validar a candidata.
 
+## SKP de referência do PDF autorizado
+
+- Adicionada ação separada para salvar **só o volume de referência** de um painel/gaveteiro com os três eixos vindos da legenda nativa, sem cotas em conflito e após confirmação explícita do usuário. Não usa sugestões da IA ou OCR como base; não exporta volumes sem eixos confirmados, perfis ou conjuntos de peças por essa ação. A exportação técnica de uma prévia parcial continua bloqueada.
+- A ação gera um SKP com um componente editável, marcado como **NÃO FABRICAR** tanto no nome do arquivo quanto no componente. Não modela recortes, ganchos, gavetas, ferragens ou divisões que o PDF não cota. O teste com seleção alternada confirma que as cotas de itens diferentes não se misturam.
+- Windows no Dell: 28 testes selecionados passaram. Na interface do app em execução de QA, selecionei individualmente o painel e os dois gaveteiros do PDF autorizado; salvei três SKPs de referência. A biblioteca oficial do SketchUp confirmou as cotas externas de cada arquivo, um componente de seis faces e edição reversível em memória. Um item sem eixos confirmados continuou com o botão desativado. Os arquivos do usuário ficaram no Dell. Isso não é validação de um móvel inteiro nem de foto em papel.
+- A 0.6.15 instalada não mudou. Próxima etapa para o PDF: reconhecer só as peças demonstradas por vistas e cortes realmente cotados; conservar o volume como material de revisão e não preencher interiores por tamanho médio.
+
 ## Como provar que o pacote roda offline
 
 - No pacote exato distribuído ao piloto, registrar arquivo e hash, versão do Windows, RAM e tempo. Em sessão de teste isolada sem internet externa e com loopback local, separar os resultados de três verificações: primeira abertura limpa; OCR local até o SKP editável reaberto; uma referência com gabarito que efetivamente aciona o modelo local.

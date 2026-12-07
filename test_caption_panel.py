@@ -97,7 +97,7 @@ class CaptionPanelTest(unittest.TestCase):
         with patch('app.filedialog.askdirectory', side_effect=AssertionError('export blocked')):
             self.assertIn('parcial', App.export(fake))
 
-    def test_result_routes_only_to_detail_button_not_a_form(self):
+    def test_result_offers_coted_details_and_reference_but_not_a_form(self):
         from app import App
         from unittest.mock import MagicMock
         result, _ = preview(CAPTION)
@@ -107,8 +107,8 @@ class CaptionPanelTest(unittest.TestCase):
         app.show_visual_draft.assert_called_once_with(result['visual_draft'], 1)
         app.show_questions.assert_not_called()
         app.show_cabinet.assert_not_called()
-        self.assertEqual(button.call_args.kwargs['command'], app.add_requested_views)
-        self.assertIn('ganchos', button.call_args.kwargs['text'])
+        self.assertEqual(button.call_args_list[0].kwargs['command'], app.add_requested_views)
+        self.assertIn('ganchos', button.call_args_list[0].kwargs['text'])
         app.note.assert_called_once()
         self.assertIn(QUESTION, app.note.call_args.args[0])
 

@@ -61,7 +61,7 @@ def preview(text, known=None, conflicts=()):
                        'origin_mm':[0,0,0],'size_mm':[w,d,h]}]}
     result = {'unit':'mm','overall_mm':[],'pieces':[],'questions':[_QUESTION],
               'warnings':[summary, 'A prévia não inclui gavetas, divisões nem ferragens.'],
-              'visual_draft':{'kind':'partial','model':body},
+              'visual_draft':{'kind':'partial','model':body,'native_reference_volume':'gaveteiro'},
               'caption_refinement':True,
               'caption_detail':{'label':label, 'heading':'Cotas externas do gaveteiro lidas',
                                 'button':'Adicionar vistas cotadas do gaveteiro',
@@ -79,6 +79,7 @@ def preview(text, known=None, conflicts=()):
             summary=summary.replace(', sem cotar as divisões.','.')
             if count and confirmed<count:
                 per_piece+=f' Falta cotar {count-confirmed} frente(s).'
+            result['visual_draft'].pop('native_reference_volume',None)
             result['visual_draft']['model']=drawer_details.model(pieces)
             result['caption_verified_views']=True
             result['warnings']=[summary,per_piece]

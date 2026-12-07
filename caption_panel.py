@@ -76,6 +76,6 @@ def preview(text, known=None, conflicts=()):
         'unit': 'mm', 'overall_mm': [], 'pieces': [], 'questions': [QUESTION],
         'warnings': ['Volume da chapa pelas cotas da legenda; formato e furação ainda não conferidos. '
                      'Os ganchos não aparecem porque falta cotar a sua posição e geometria.'],
-        'visual_draft': {'kind': 'partial', 'model': body},
+        'visual_draft': {'kind': 'partial', 'model': body, 'native_reference_volume': 'painel'},
         'caption_refinement': True,
     }, axes

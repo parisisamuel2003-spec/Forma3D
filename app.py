@@ -13,6 +13,7 @@ from visual_draft import provisional
 from part_recovery import answer_updates
 from round_table import MANUAL_FIELDS as TABLE_FIELDS, manual_round_table
 from export_files import free_stem, write_new_file
+from reference_skp import reference_box, write_reference_skp
 
 
 def caption_route(image, *, edited=False, extra=()):
@@ -325,11 +326,15 @@ class App(tk.Tk):
         menu=ttk.Combobox(self.questions_panel,values=labels,state='readonly',width=43)
         menu.set('Escolha o móvel para conferir')
         menu.pack(fill='x',pady=(4,0))
+        export_ref=ttk.Button(self.details_actions,text='Salvar volume de referência (.skp)',
+                              command=self.export_reference_volume,state='disabled')
+        export_ref.pack(side='left',pady=(4,0))
         def selected(_event):
             if revision!=self.analysis_revision or self.busy:return
             index=menu.current()
             if not 0<=index<len(items):return
             entry=items[index]
+            export_ref.state(['!disabled' if reference_box(entry['draft']) else 'disabled'])
             self.reference_focus(entry['focus'])
             if draft:=entry['draft']:
                 self.show_visual_draft(draft,revision)
@@ -563,7 +568,10 @@ class App(tk.Tk):
                               style='Section.TLabel').pack(anchor='w')
                     self.preview_btn=ttk.Button(self.details_actions,text=detail.get('button','Adicionar vista cotada dos ganchos'),
                                                 command=self.add_requested_views,style='Accent.TButton')
-                    self.preview_btn.pack(side='left',pady=(4,0))
+                    self.preview_btn.pack(anchor='w',pady=(4,0))
+                    if reference_box(data.get('visual_draft')):
+                        ttk.Button(self.details_actions,text='Salvar volume de referência (.skp)',
+                                   command=self.export_reference_volume).pack(anchor='w',pady=(4,0))
                     self.ai_btn.configure(text='Gerar 3D')
                     self.status.set(detail.get('status','Prévia da chapa disponível. Falta cotar os ganchos.'))
                     self.progress_finish('questions')
@@ -737,6 +745,24 @@ class App(tk.Tk):
             for k,v in self.vars.items():v.set(str(getattr(s,k)))
             self.fundo.set(s.fundo);self.generate();self.confirm.set(False)
         except Exception as e:self.error(e)
+    def export_reference_volume(self):
+        if self.busy: return self.error('A análise ainda está em andamento.')
+        if getattr(self,'ai_session',{}).get('raster_ai_pending') is True:
+            return self.error('Confirme as cotas pedidas antes de salvar o volume.')
+        draft=self.visual_draft
+        if not reference_box(draft):
+            return self.error('Não há volume disponível com as três cotas vindas da legenda do PDF.')
+        if not messagebox.askyesno('Salvar volume de referência',
+            'O SKP terá só uma caixa com as cotas externas da legenda. Não inclui recortes, peças internas ou ferragens e não serve para fabricação. Salvar mesmo assim?'):
+            return
+        folder=filedialog.askdirectory(title='Pasta do SKP de referência')
+        if not folder: return
+        try:
+            path=write_reference_skp(draft,Path(folder))
+        except (OSError, ValueError, RuntimeError) as exc:
+            return self.error(exc)
+        messagebox.showinfo('Volume de referência',f'SKP salvo: {path.name}\nNão usar para fabricação.')
+
     def export(self):
         if self.busy: return self.error('A análise ainda está em andamento.')
         if getattr(self,'ai_session',{}).get('raster_ai_pending') is True:

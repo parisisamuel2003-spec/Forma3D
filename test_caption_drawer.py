@@ -63,7 +63,7 @@ class CabinetCaptionTests(unittest.TestCase):
         fake=MagicMock(analysis_revision=1,ai_session={})
         with patch('app.ttk.Button') as action,patch('app.ttk.Label'):
             App.ai_result(fake,r,1,{})
-        self.assertIn('gaveteiro',action.call_args.kwargs['text'])
+        self.assertIn('gaveteiro',action.call_args_list[0].kwargs['text'])
         self.assertNotIn('gancho',str(fake.note.call_args))
         fake.show_cabinet.assert_not_called()
         fake.busy=False
