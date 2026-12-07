@@ -8,7 +8,7 @@
 
 **Problema que resolve:** ao receber um desenho técnico, a pessoa não deveria precisar digitar tudo de novo nem reconstruir manualmente o que já está cotado. Quando o desenho é suficiente, o fluxo desejado é **selecionar a referência → conferir a prévia → abrir o 3D no SketchUp**. Quando falta informação, o Forma3D deve reaproveitar o que já leu, calcular o que puder provar e pedir **só a cota ou a vista que falta**, de preferência marcando a região certa no desenho.
 
-**Princípios do produto:** processamento offline por padrão; rapidez em PCs com 8 GB de RAM; leitura direta e geometria primeiro, IA local só onde fizer diferença. Cotas confirmadas, deduzidas e estimadas não são a mesma coisa. O app não deve inventar medidas ocultas nem liberar uma prévia incompleta como desenho de fabricação.
+**Princípios do produto:** processamento offline por padrão; rapidez no público-alvo com 16 GB de RAM, hipótese de produto ainda a validar; leitura direta e geometria primeiro, IA local só onde fizer diferença. Cotas confirmadas, deduzidas e estimadas não são a mesma coisa. O app não deve inventar medidas ocultas nem liberar uma prévia incompleta como desenho de fabricação.
 
 **Escopo:** o foco atual é tornar o fluxo Windows → SketchUp confiável com desenhos reais de marcenaria. A ambição é ampliar para conjuntos, curvas e formas mais difíceis, mas suporte a móveis arbitrários, exportação nativa em DWG e uma versão Android pronta para uso não fazem parte da entrega atual.
 
@@ -20,7 +20,7 @@
 
 ## O que o app faz e o que ainda falta
 
-Objetivo: impor o mínimo de trabalho à pessoa. Importar PDF ou foto cotada, conferir medidas, perguntar só o necessário e exportar o móvel em peças editáveis para o SketchUp. Trabalhar offline e medir o desempenho no Windows com 8 GB de RAM.
+Objetivo: impor o mínimo de trabalho à pessoa. Importar PDF ou foto cotada, conferir medidas, perguntar só o necessário e exportar o móvel em peças editáveis para o SketchUp. Trabalhar offline e medir o desempenho da edição comercial em Windows com 16 GB de RAM e SketchUp aberto; 8 GB é a máquina disponível para desenvolvimento, não o requisito de produto.
 
 - `app.py`: entrada, perguntas, prévia e fluxo de exportação.
 - `vision.py`: PDF/OCR, evidências, cache por referência e uso do Qwen quando necessário.
@@ -42,8 +42,10 @@ Existe um ZIP **Forma3D-0.6.15-Portatil-Teste-Windows.zip** (73,9 MB, SHA-256 `b
 
 ## Próxima rodada
 
+**IA intérprete:** manter Qwen 9B como candidato principal para o público-alvo com 16 GB (não é um mínimo comprovado). Comparar no mesmo corpus com Qwen 4B, opção leve para desenvolvimento, sem forçar o produto a caber no PC atual de 8 GB. Medir erros silenciosos, latência e pico de RAM com o SketchUp aberto.
+
 1. Comparar a 0.6.15 e a candidata nos **mesmos desenhos inéditos**, dando prioridade a PDFs reais autorizados: chapa em formatos diferentes, armário, bancada em L e curva. Incluir cota ausente, conflito, furo e contorno não suportado.
-2. Registrar por desenho: cotas corretas, perguntas necessárias/desnecessárias, tempo até exportar, memória no PC de 8 GB e componentes do SKP. Abrir um SKP representativo no SketchUp; não confundir validação por biblioteca com teste visual.
+2. Registrar por desenho: cotas corretas, perguntas necessárias/desnecessárias, tempo até exportar, memória no PC de desenvolvimento de 8 GB e numa máquina de referência de 16 GB, além dos componentes do SKP. Abrir um SKP representativo no SketchUp; não confundir validação por biblioteca com teste visual.
 3. Só depois gerar e experimentar a atualização no Windows. Manter um retorno para a última versão estável; preservar modelo local, OCR e projetos. Limpar apenas instaladores antigos de teste após validar a atualização.
 4. A cota de armazenamento do GitHub Actions já atingiu 100%. Preferir testes e compilação locais; não disparar compilação hospedada, enviar novos instaladores ao Actions ou mudar cobrança sem autorização.
 
