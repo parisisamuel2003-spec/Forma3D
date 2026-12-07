@@ -8,6 +8,7 @@ from visual_draft import provisional
 from single_panel import explicit as panel_explicit, weak_axes as panel_weak_axes, model as panel_model, Q as PANEL_DEPTH_QUESTION
 import semicircular_panel
 import native_panel
+import advanced_panel
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
 from technical_base import analysis_context
@@ -335,6 +336,15 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         if (result:=parts_preview(plan,dims,session)) is not None:
             notify('5/5 • Atualizando só as peças medidas')
             return result
+    if session.get('u_panel_context') and not (manual_cabinet or extra_views or user_dimensions):
+        previous_foot, previous_sources, previous_axes=session['u_panel_context']
+        if plan:=advanced_panel.u_plan(previous_foot,previous_sources,previous_axes,instructions):
+            notify('5/5 • Contorno em U conferido pelas cotas')
+            return parts_preview(plan,previous_axes,session)
+    if session.get('trapezoid_axes') and not (manual_cabinet or extra_views or user_dimensions):
+        if direct:=advanced_panel.trap_model(session['trapezoid_axes'],instructions):
+            session['questions']=direct['questions']
+            return direct
     if session.get('single_l_context') and not (manual_cabinet or extra_views or dimensions_entered):
         previous_foot, previous_sources, previous_axes=session['single_l_context']
         if plan:=single_l_slab(previous_foot, previous_sources, previous_axes, instructions):
@@ -369,6 +379,16 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         session['shape_sources']=sources
         if not (manual_cabinet or instructions.strip() or dimensions_entered or len(inputs)!=1):
             semi_text=text if text.strip() else (captured[0][2] or '')
+            if shelf:=advanced_panel.shelf_model(semi_text):
+                session['questions']=[]
+                notify('5/5 • Prateleiras posicionadas nas alturas cotadas')
+                return shelf
+            trap_axes=advanced_panel.trap_evidence(semi_text)
+            if trap_axes is not None and (direct:=advanced_panel.trap_model(trap_axes)):
+                session['trapezoid_axes']=trap_axes
+                session['questions']=direct['questions']
+                notify('5/5 • Perfil trapezoidal conferido pelas cotas')
+                return direct
             axes=semicircular_panel.evidence(semi_text)
             if axes is not None and (result:=semicircular_panel.model(axes)):
                 session['semicircle_axes']=axes
@@ -431,6 +451,9 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         if footprint and footprint.missing_side and not manual_cabinet and not instructions.strip():
             question=footprint.question()
             if len(labelled)==3 and len(early)==3 and not (label_conflicts or waiting or user_values):
+                if plan:=advanced_panel.u_plan(footprint,sources,early):
+                    session['u_panel_context']=(footprint,sources,early)
+                    return parts_preview(plan,early,session)
                 session['single_l_context']=(footprint,sources,early)
             session.update(questions=[question],dimension_evidence=early)
             return {'unit':'mm','questions':[question],'warnings':[footprint.why()],
@@ -440,9 +463,13 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         if not waiting and len(early)==3 and not manual_cabinet:
             # Only exact text cotas are used here. Cross-view scale estimates must
             # not be silently promoted to a measured part or export.
-            plan=plan_l(sources,early,session.get('part_answers'))
-            if plan is None and len(labelled)==3 and not (label_conflicts or user_values or instructions.strip()):
+            plan=None
+            if len(labelled)==3 and not (label_conflicts or user_values or instructions.strip()):
                 plan=single_l_slab(footprint,sources,early)
+                if plan is None and (plan:=advanced_panel.u_plan(footprint,sources,early)):
+                    session['u_panel_context']=(footprint,sources,early)
+            if plan is None:
+                plan=plan_l(sources,early,session.get('part_answers'))
             if plan is None and len(labelled)==3 and not user_values and not instructions.strip():
                 plan=atendimento_counter(sources,early,session.get('part_answers')) or catalog_parts(sources,early)
             if plan is not None:

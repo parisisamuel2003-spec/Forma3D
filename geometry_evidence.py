@@ -11,6 +11,8 @@ FURNITURE=r'(?:tampo|bancada|balcao|mesa|estacao|console)'
 FORM=re.compile(rf'\b{FURNITURE}(?:\s+\w+){{0,3}}\s+(?:em|formato\s+de|em\s+formato\s+de)\s*["\']?([lu])\b')
 CURVE=re.compile(r'\b(?:semicircul\w*|arco cotado|tampo curv[oa]|frente curv[oa])\b')
 ADD_CURVE_CONTEXT=re.compile(rf'\b(?:{FURNITURE}|contorno)\b')
+TRAPEZOID=re.compile(r'\b(?:painel frontal trapezoidal|chapa trapezoidal unica)\b')
+ASSEMBLY=re.compile(r'\b(?:dois tampos|dois modulos|dois paineis|modulo separado|retorno independente)\b')
 WIDTH_GAP=re.compile(r'\blargura do braco (esquerdo|direito)\s+(?:nao (?:esta )?(?:cotad[ao]|indicad[ao]|informad[ao])|sem cota)\b')
 SIDE_WIDTH=re.compile(r'\b(?:largura do )?braco\s+(esquerdo|direito)\s*(?:(?:tem|mede|de)\s+|[:=]\s*)?(\d+(?:[.,]\d+)?)\s*(mm|cm|m)\b')
 DEPTH=re.compile(r'\bfaixa traseira\s*(?::|de|com)?\s*(\d+(?:[.,]\d+)?)\s*(mm|cm|m)\s*(?:de profundidade)?\b')
@@ -32,14 +34,16 @@ class Footprint:
         side=self.missing_side
         if side:
             return f'Qual é a largura do braço {side} do tampo, em mm?'
+        if self.kind=='assembly':return 'Envie vistas cotadas dos módulos separados para confirmar as peças.'
+        if self.kind=='trapezoid':return 'Envie a vista frontal cotada para confirmar o perfil inclinado.'
         return 'Envie uma vista superior cotada para confirmar o contorno do tampo.'
 
     def why(self):
-        shape={'curve':'curvo','l':'em L','u':'em U'}.get(self.kind,'indicado')
+        shape={'curve':'curvo','l':'em L','u':'em U','trapezoid':'inclinado','assembly':'composto de módulos'}.get(self.kind,'indicado')
         return f'O contorno {shape} da referência não foi confirmado. As cotas externas, sozinhas, não validam a forma.'
 
 def identify(texts):
-    forms=set()
+    forms=set();separate_modules=False
     hints={'depth':set(),'left':set(),'right':set(),'missing_side':set(),'return_side':set()}
     for source in texts:
         t=normalized(source.split('\nPosições de cotas',1)[0][:5000])
@@ -54,6 +58,8 @@ def identify(texts):
         elif top and 'faixa traseira' in t and has_return and (left or right):
             marks.add('l')
         if CURVE.search(t) and ADD_CURVE_CONTEXT.search(t): marks.add('curve')
+        if TRAPEZOID.search(t):marks.add('trapezoid')
+        separate_modules|=bool(ASSEMBLY.search(t))
         forms.update(marks)
         if has_return: hints['return_side'].add(has_return[1])
         for m in WIDTH_GAP.finditer(t): hints['missing_side'].add(m[1])
@@ -61,6 +67,7 @@ def identify(texts):
             hints['left' if m[1]=='esquerdo' else 'right'].add(millimetres(m[2],m[3]))
         for m in DEPTH.finditer(t): hints['depth'].add(millimetres(m[1],m[2]))
     if not forms: return None
+    if separate_modules and forms.intersection({'l','u'}):return Footprint('assembly')
     if len(forms)!=1: return Footprint('uncertain')
     h={key:next(iter(v)) for key,v in hints.items() if len(v)==1}
     # A clearly provided value from another view resolves explicitly missing
