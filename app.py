@@ -49,7 +49,7 @@ class App(tk.Tk):
         st=ttk.Style(self); st.theme_use('clam'); st.configure('.',font=('Segoe UI',10)); st.configure('TFrame',background='#eef1f5'); st.configure('TLabel',background='#eef1f5',foreground='#223044'); st.configure('Title.TLabel',font=('Segoe UI',23,'bold')); st.configure('TButton',padding=5); st.configure('Accent.TButton',background='#234b72',foreground='white'); st.map('Accent.TButton',background=[('active','#35658e')]); st.configure('Section.TLabel',font=('Segoe UI',11,'bold')); st.configure('Status.TLabel',background='#dbe8f6',foreground='#173757')
         header=ttk.Frame(self,padding=(20,10)); header.pack(fill='x')
         ttk.Label(header,text='Forma3D',style='Title.TLabel').pack(side='left')
-        ttk.Label(header,text='0.6.12').pack(side='left',padx=(8,0))
+        ttk.Label(header,text='0.6.13').pack(side='left',padx=(8,0))
         ttk.Button(header,text='Base técnica',command=self.open_technical_library).pack(side='right')
         ttk.Button(header,text='Salvar projeto',command=self.save_project).pack(side='right',padx=6)
         ttk.Button(header,text='Abrir projeto',command=self.open_project).pack(side='right')
@@ -461,6 +461,24 @@ class App(tk.Tk):
                 return
             if questions:
                 if data.get('visual_draft'): self.show_visual_draft(data['visual_draft'],revision)
+                if data.get('shape_refinement') in ('measure','view'):
+                    if data['shape_refinement']=='measure':
+                        self.show_questions(questions,offer_cabinet=False)
+                        self.ai_btn.configure(text='Continuar com a cota')
+                        self.status.set('Informe só a medida indicada para conferir o contorno.')
+                    else:
+                        self.clear_questions()
+                        self.show_detail_actions(118)
+                        ttk.Label(self.questions_panel,text='O contorno ainda não foi confirmado',
+                                  style='Section.TLabel').pack(anchor='w')
+                        self.preview_btn=ttk.Button(self.details_actions,text='Adicionar vista superior cotada',
+                                                    command=self.add_views,style='Accent.TButton')
+                        self.preview_btn.pack(side='left',pady=(4,0))
+                        self.ai_btn.configure(text='Gerar 3D com IA local')
+                        self.status.set('Cotas externas lidas. O desenho ainda não confirma a forma em 3D.')
+                    self.progress_finish('questions')
+                    self.note('\n'.join(warnings))
+                    return
                 if meta is not None: self.show_cabinet(meta,manual)
                 elif session.get('round_outline') and (self.visual_draft or {}).get('kind')=='envelope':
                     self.clear_questions()
@@ -496,6 +514,24 @@ class App(tk.Tk):
                 return
             if draft and draft.get('kind')=='estimated':
                 self.visual_draft=draft;self.preview_meta=None;self.spec=spec;self.parts=parts;self.confirm.set(False)
+                if data.get('shape_refinement') in ('measure','view'):
+                    if data['shape_refinement']=='measure':
+                        self.show_questions(questions,offer_cabinet=False)
+                        self.ai_btn.configure(text='Continuar com a cota')
+                        self.status.set('Informe só a medida indicada para conferir o contorno.')
+                    else:
+                        self.clear_questions()
+                        self.show_detail_actions(118)
+                        ttk.Label(self.questions_panel,text='O contorno ainda não foi confirmado',
+                                  style='Section.TLabel').pack(anchor='w')
+                        self.preview_btn=ttk.Button(self.details_actions,text='Adicionar vista superior cotada',
+                                                    command=self.add_views,style='Accent.TButton')
+                        self.preview_btn.pack(side='left',pady=(4,0))
+                        self.ai_btn.configure(text='Gerar 3D com IA local')
+                        self.status.set('Cotas externas lidas. O desenho ainda não confirma a forma em 3D.')
+                    self.progress_finish('questions')
+                    self.note('\n'.join(warnings))
+                    return
                 if meta is not None: self.show_cabinet(meta,manual)
                 else:
                     questions=[label for key,label in CABINET_FIELDS.items()

@@ -5,6 +5,7 @@ from engine import TYPES, parse_geometry
 from runtime import endpoint, MODEL, app_root
 from cabinet import FIELDS as CABINET_FIELDS, preview as cabinet_preview
 from visual_draft import provisional
+from geometry_evidence import identify as identify_footprint, check_footprint
 from multiview import fuse
 from technical_base import analysis_context
 from labelled_dimensions import extract as labelled_dimensions, panel_thicknesses, back_panel, catalogue_features
@@ -236,7 +237,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             cabinet_render=read_dimensioned_cabinet(im,read_photo)
         except (RuntimeError,ValueError,OSError,ImportError,ArithmeticError):
             cabinet_render=None
-        if cabinet_render:
+        if cabinet_render and not identify_footprint(photo_text):
             back,_=back_panel(photo_text)
             if back is not None: cabinet_render['fundo_mm']=back
             count=cabinet_render['portas']
@@ -264,6 +265,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         if (result:=parts_preview(plan,dims,session)) is not None:
             notify('5/5 • Atualizando só as peças medidas')
             return result
+    footprint=identify_footprint(session['shape_sources']+[instructions]) if 'shape_sources' in session else session.get('footprint')
     warning=session.get('ocr_warning','')
     if 'facts' in session and 'image' in session:
         facts=session['facts']; image=session['image']
@@ -287,7 +289,10 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                 except Exception: pass  # read_view retains its usual warning path
             captured.append((picture,pdf_text,ocr))
         sources=[t.split('\nPosições de cotas (0–1000):')[0] for _,t,_ in captured]+[t for _,_,t in captured if t]
-        if not (manual_cabinet or instructions.strip() or dimensions_entered):
+        footprint=identify_footprint(sources+[instructions])
+        session['footprint']=footprint
+        session['shape_sources']=sources
+        if not footprint and not (manual_cabinet or instructions.strip() or dimensions_entered):
             if table:=round_from_reference(sources):
                 notify('5/5 • Mesa redonda reconhecida; confira as cotas' if table['questions'] else '5/5 • Mesa redonda montada pelas cotas, sem carregar a IA')
                 return table
@@ -305,7 +310,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         if circular: labelled.update(circular)
         session['round_outline']=bool(circular)
         early,_,_,waiting=fuse([],labelled,{k:'lida no texto' for k in labelled},label_conflicts,user_values)
-        if (len(inputs)==1 and captured[0][2] and not text.strip() and not user_values
+        if (not footprint and len(inputs)==1 and captured[0][2] and not text.strip() and not user_values
                 and not label_conflicts and not instructions.strip() and not manual_cabinet):
             try:
                 ortho=read_orthographic_cabinet(im,captured[0][2],read_crop=offline_ocr)
@@ -334,6 +339,13 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         elif labelled:
             extracted_draft=provisional({'visual_volume':early,'round_outline':bool(circular)},{},waiting)
         if on_preview and extracted_draft: on_preview(extracted_draft)
+        if footprint and footprint.missing_side and not manual_cabinet and not instructions.strip():
+            question=footprint.question()
+            session.update(questions=[question],dimension_evidence=early)
+            return {'unit':'mm','questions':[question],'warnings':[footprint.why()],
+                    'overall_mm':[],'pieces':[],
+                    'shape_refinement':'measure',
+                    'visual_draft':extracted_draft or provisional({'visual_volume':early},{},waiting)}
         if not waiting and len(early)==3 and not manual_cabinet:
             # Only exact text cotas are used here. Cross-view scale estimates must
             # not be silently promoted to a measured part or export.
@@ -345,7 +357,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                 session['dimension_evidence']=early
                 notify('5/5 • Conferindo as peças encontradas na referência')
                 return parts_preview(plan,early,session)
-        if len(inputs)==1 and count is not None and len(labelled)==3 and not label_conflicts and not instructions.strip() and not user_values:
+        if not footprint and len(inputs)==1 and count is not None and len(labelled)==3 and not label_conflicts and not instructions.strip() and not user_values:
             read_panels=panel_thicknesses(sources)
             if rear is not None: read_panels['fundo_mm']=rear
             evidence={**labelled,**read_panels}
@@ -367,10 +379,11 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                     # Keep auto-read geometry visible if the optional detailed model fails.
                     message=('Cotas lidas pelas linhas do desenho; confira os eixos.' if diagram else
                              'Volume externo pelas cotas identificadas no texto.')
-                    question=('Envie uma vista cotada da base e do pedestal para detalhar a mesa.' if circular else 'A análise detalhada não foi concluída.')
+                    question=(footprint.question() if footprint else 'Envie uma vista cotada da base e do pedestal para detalhar a mesa.' if circular else 'A análise detalhada não foi concluída.')
                     data={**extracted_draft['model'],'questions':[question], 
                           'warnings':[message,'Detalhamento indisponível: '+str(exc)[:160]],
                           'visual_draft':extracted_draft}
+                    if footprint: data['shape_refinement']='measure' if footprint.missing_side else 'view'
                     session['questions']=data['questions']
                     return data
                 if len(inputs)==1: raise
@@ -411,7 +424,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
     if rear_conflict: blocked=blocked | {'fundo_mm'}
     cabinet=cabinet_preview(facts_for_cabinet,{**cabinet_known,**fusion},effective_answers,manual=manual_cabinet,
                             source_tiers={**tiers,**origins},blocked=rejected|{k for k in blocked if detail_aliases.get(k,k) in detail_keys})
-    if cabinet is not None:
+    if cabinet is not None and (not footprint or manual_cabinet):
         notify('3/5 • Montando e conferindo a prévia pelas cotas')
         session['questions']=cabinet['questions']
         if cabinet['questions']: cabinet['visual_draft']=provisional(provisional_facts,{},rejected)
@@ -421,6 +434,30 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             cabinet['cabinet_preview']['unscaled_export_block']=True
         return cabinet
     if on_preview: on_preview(provisional(provisional_facts,{},rejected))
+    def withheld_shape(message=None):
+        question=footprint.question()
+        return {'unit':'mm','questions':[question],'warnings':[footprint.why()]+([message] if message else []),
+                'overall_mm':[],'pieces':[],
+                'shape_refinement':'measure' if footprint.missing_side else 'view',
+                'visual_draft':provisional(provisional_facts,{},rejected)}
+    if footprint and footprint.missing_side:
+        reply=next((line.split(':',1)[1].strip() for line in instructions.splitlines()
+                    if line.strip().startswith(footprint.question()+':')),None)
+        if reply:
+            from part_recovery import mm as parse_reply_mm
+            try:
+                value=parse_reply_mm(reply)
+            except ValueError:
+                value=None
+            if value is not None:
+                from dataclasses import replace
+                side='left' if footprint.missing_side=='esquerdo' else 'right'
+                if 0<value<fusion.get('largura_mm',15001):
+                    footprint=replace(footprint,missing_side=None,**{side:value})
+    if footprint and footprint.missing_side:
+        result=withheld_shape()
+        session['questions']=result['questions']
+        return result
     prompt="""Modele mobiliário cotado. Use a imagem e confira evidências. Se houver uma grade com VISTA 1, 2 etc., são vistas do mesmo objeto; cruze o que cada uma mostra sem duplicar componentes. Retorne JSON. X largura, Y profundidade, Z altura, mm. Peças individuais, nunca um bloco único para o móvel. Antes de perguntar, deduza TODAS as medidas determináveis usando somas, diferenças, divisão pelo número de módulos iguais quando comprovado, espessuras e cotas gerais. Use os cálculos fornecidos, verificando as relações no desenho e priorizando respostas explícitas do usuário. Uma medida deduzida não precisa ser perguntada novamente. Não confunda profundidade da vista lateral com espessura de chapa. Registre deduções nas warnings com conta e unidade. Não invente valores ou simetria. Não pergunte largura interna e altura interna em adição às cotas externas: se o desenho confirmar caixa retangular, calcule largura externa menos as duas laterais, e altura externa menos base e tampo. Se faltar espessura e isso for essencial, peça apenas a espessura das chapas relevantes, não cada vão derivável. Omita puxadores, dobradiças e detalhes opcionais sem cota, informando a omissão; não bloqueie a estrutura por isso. Pergunte apenas cotas essenciais indeterminadas e formule perguntas específicas, uma por medida. Aceite caixas alinhadas (box), cilindros verticais de diâmetro igual (cylinder) e chapas com contorno poligonal (profile).
 Para profile, a peça tem origem em origin_mm, size_mm representa a caixa envolvente e o eixo perpendicular ao plano é a espessura.
 profile={plane:xy|xz|yz, points_mm:[[u,v],...]}, uma única borda simples em ordem ao redor da peça, sem auto-interseção, sem repetir vértice inicial. Em xy, u=x e v=y; em xz, u=x e v=z; em yz, u=y e v=z. Pontos relativos à origem da peça com mínimos zero e máximos iguais às dimensões do plano em size_mm. Para box e cylinder, profile=null.
@@ -430,9 +467,14 @@ Tampo em L ou U é uma peça profile em xy, sem preencher o recorte; painel incl
     ctx+='\nRespostas dimensionais confirmadas (mm, exceto contagens): '+json.dumps(effective_answers,ensure_ascii=False)
     ctx+='\nConflitos entre vistas: '+json.dumps(scale_notes,ensure_ascii=False)[:1200]
     ctx+='\nBase técnica local (referência, não medida inferida): '+analysis_context(instructions+' '+' '.join(facts['components']+facts['dimensions']))[:2400]
+    if footprint:
+        ctx+='\nContorno indicado na própria referência: '+footprint.kind.upper()+'. Preserve esta planta e suas cotas. Não se trata de armário reto.'
     if session.get('questions'):
         ctx+='\nPerguntas anteriores: '+json.dumps(session['questions'],ensure_ascii=False)[:1200]
     def finish(result):
+        if footprint and result.get('questions') and not result.get('shape_refinement'):
+            # A partial list from the AI is not proof of the indicated profile.
+            result=withheld_shape()
         session['questions']=result.get('questions',[])
         if session['questions']:
             result['visual_draft']=provisional(provisional_facts,{},rejected,result)
@@ -450,11 +492,17 @@ Tampo em L ou U é uma peça profile em xy, sem preencher o recorte; painel incl
             for axis,actual in zip(('largura_mm','profundidade_mm','altura_mm'),dims):
                 if axis in fusion and abs(actual-fusion[axis])>.5:
                     raise ValueError(f'{axis}: cota de referência {fusion[axis]:g} mm, modelo {actual:g} mm')
+            if footprint and not check_footprint(footprint,parts,fusion):
+                raise ValueError(footprint.why())
             if rejected:
                 raise ValueError('Confirme cotas incompatíveis entre vistas: '+', '.join(sorted(rejected)))
         return spec,parts,q,w
     notify('3/5 • Construindo peças e posições')
-    data=_chat(image,prompt,ctx,GEOMETRY_SCHEMA)
+    try:
+        data=_chat(image,prompt,ctx,GEOMETRY_SCHEMA)
+    except (RuntimeError,ValueError,OSError) as exc:
+        if not footprint: raise
+        return finish(withheld_shape('Não foi possível completar a análise deste contorno.'))
     diagnostic=''
     try: spec,parts,questions,warnings=validate_model(data)
     except ValueError as exc: spec,parts,questions,warnings=None,[],[],[]; diagnostic=str(exc)
@@ -462,7 +510,7 @@ Tampo em L ou U é uma peça profile em xy, sem preencher o recorte; painel incl
         if warning: data['warnings'].append(warning)
         return finish(data)
     overlaps=interference_pairs(parts)
-    if spec is None or len(parts)>6 or overlaps:
+    if (spec is None and not footprint) or (spec is not None and (len(parts)>6 or overlaps)):
         notify('4/5 • Revisando cotas e interferências')
         draft=json.dumps(data,ensure_ascii=False,separators=(',',':'))
         if len(draft)>12000: raise ValueError('Modelo muito complexo para revisão; divida em módulos.')
@@ -475,7 +523,11 @@ Tampo em L ou U é uma peça profile em xy, sem preencher o recorte; painel incl
         notify('4/5 • Corrigindo divergência dimensional')
         draft=json.dumps(data,ensure_ascii=False,separators=(',',':'))
         if len(draft)>12000: raise ValueError('Modelo complexo demais para correção automática. Divida em módulos. '+str(exc))
-        data=_chat(image,prompt+' Corrija o erro dimensional informado, sem alterar arbitrariamente as cotas originais. Se não for possível, solicite as cotas específicas.',ctx+'\nErro: '+str(exc)+'\nRascunho: '+draft,GEOMETRY_SCHEMA)
+        try:
+            data=_chat(image,prompt+' Corrija o erro dimensional informado, sem alterar arbitrariamente as cotas originais. Se não for possível, solicite as cotas específicas.',ctx+'\nErro: '+str(exc)+'\nRascunho: '+draft,GEOMETRY_SCHEMA)
+        except (RuntimeError,ValueError,OSError):
+            if not footprint: raise
+            return finish(withheld_shape('Não foi possível validar a correção.'))
         notify('5/5 • Validando a correção')
         try:
             spec,parts,questions,warnings=validate_model(data)
