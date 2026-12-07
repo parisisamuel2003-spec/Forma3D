@@ -36,7 +36,8 @@ class VisualDraft(TestCase):
     def test_analise_mostra_volume_antes_de_pecas(self):
         intermediate=[]
         with patch('vision.offline_ocr',return_value=''),patch('vision._chat',side_effect=[evidence(),partial()]):
-            data=analyze(Image.new('RGB',(66,66)),'','',on_preview=intermediate.append)
+            data=analyze(Image.new('RGB',(66,66)),'','',on_preview=intermediate.append,
+                         user_dimensions={'largura_mm':1000,'altura_mm':720,'profundidade_mm':500})
         self.assertEqual(intermediate[0]['kind'],'envelope')
         self.assertEqual(data['visual_draft']['kind'],'partial')
         self.assertTrue(data['questions'])

@@ -705,6 +705,8 @@ class App(tk.Tk):
         if self.last:self.yaw+=(e.x-self.last[0])*.012; self.pitch=max(-1.5,min(1.5,self.pitch+(e.y-self.last[1])*.008));self.last=(e.x,e.y);self.render()
     def view(self,y,p):self.yaw=y;self.pitch=p;self.render()
     def save_project(self):
+        if getattr(self,'ai_session',{}).get('raster_ai_pending') is True:
+            return self.error('Confirme as cotas pedidas antes de salvar o modelo.')
         measured=bool(self.visual_draft and self.visual_draft.get('kind')=='measured_parts')
         if self.visual_draft and not measured: return self.error('Finalize as cotas e peças antes de salvar como projeto. Esta prévia é só visual.')
         try:
@@ -737,6 +739,8 @@ class App(tk.Tk):
         except Exception as e:self.error(e)
     def export(self):
         if self.busy: return self.error('A análise ainda está em andamento.')
+        if getattr(self,'ai_session',{}).get('raster_ai_pending') is True:
+            return self.error('Confirme as cotas pedidas antes de exportar.')
         measured=bool(self.visual_draft and self.visual_draft.get('kind')=='measured_parts')
         if self.visual_draft and not measured: return self.error('A prévia parcial não pode ser exportada como modelo técnico.')
         if self.preview_meta or measured:

@@ -46,19 +46,19 @@ class MultiView(TestCase):
         im=Image.new('RGB',(1000,1000)); session={}; stage=[]
         with patch('vision.offline_ocr',return_value='') as ocr,patch('vision._chat',side_effect=[a,b,model(),model()]) as chat:
             res=analyze(im,'','',session=session,extra_views=[(im,'')],user_dimensions={'largura_mm':1000},on_preview=stage.append)
-            self.assertEqual(res['visual_draft']['kind'],'estimated')
-            self.assertEqual(stage[0]['model']['overall_mm'],[1000,400,500])
-            self.assertIn('estimada', ' '.join(res['warnings']))
+            self.assertEqual(res['visual_draft']['kind'],'reference')
+            self.assertEqual(res['questions'],['Altura total (mm)','Profundidade total, incluindo portas (mm)'])
+            self.assertEqual(stage,[])
             res=analyze(im,'','',session=session,cabinet_answers={'altura_mm':500,'profundidade_mm':400},
                         user_dimensions={'largura_mm':1000},extra_views=[(im,'')])
-            self.assertNotIn('visual_draft',res)
+            self.assertEqual(res['visual_draft']['kind'],'estimated')
             self.assertEqual(len(parse_geometry(res)[1]),2)
-            self.assertEqual(ocr.call_count,2);self.assertEqual(chat.call_count,4)
+            self.assertEqual(ocr.call_count,2);self.assertEqual(chat.call_count,3)
 
     def test_cota_digitada_nao_pode_ser_trocada_pela_ia(self):
         im=Image.new('RGB',(250,250));a=observation('unknown',None)
         with patch('vision.offline_ocr',return_value=''),patch('vision._chat',side_effect=[a,model(1020),model(1000)]):
-            res=analyze(im,'','',user_dimensions={'largura_mm':1000})
+            res=analyze(im,'','',user_dimensions={'largura_mm':1000,'altura_mm':500,'profundidade_mm':400})
         self.assertEqual(res['overall_mm'][0],1000)
 
     def test_tres_vistas_corrobora_proporcoes_sem_inventar_precisao(self):

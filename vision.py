@@ -257,6 +257,16 @@ def parts_preview(plan, dimensions, session):
         result['visual_draft']=provisional({'visual_volume':dimensions},{})
     return result
 
+def _raster_whole_box(result):
+    # The three confirmed outer axes can prove the dimensions of a single
+    # untapered box only. A matching envelope does not prove interior pieces,
+    # holes, placement, offsets, or a cut profile.
+    pieces=result.get('pieces',[])
+    return (len(pieces)==1 and pieces[0].get('shape')=='box' and
+            pieces[0].get('origin_mm')==[0,0,0] and
+            pieces[0].get('size_mm')==result.get('overall_mm'))
+
+
 def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None,manual_cabinet=False,on_preview=None,extra_views=None,user_dimensions=None):
     def notify(msg):
         if progress: progress(msg)
@@ -547,7 +557,12 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                 return {'unit':'mm','questions':[PANEL_DEPTH_QUESTION],'warnings':['Largura e espessura conferem com as cotas lidas. Confirme apenas a dimensão restante.'],'overall_mm':[],'pieces':[]}
         facts=merge_views(observed); warning='\n'.join(failures)
         image=view_sheet(encoded_views) if len(encoded_views)>1 else encoded_views[0]
-        session.update(facts=facts,image=image,observations=observed,ocr_warning=warning,labelled=labelled,label_conflicts=label_conflicts,diagram=diagram)
+        # A raster-only AI observation cannot authenticate itself. Record this
+        # explicitly so cached continuation can't upgrade it to PDF evidence.
+        session['raster_ai_evidence'] = any(not pdf_text.strip() for _,pdf_text,_ in captured)
+        native_labels,native_conflicts,_=labelled_dimensions([pdf_text for _,pdf_text,_ in captured])
+        session.update(facts=facts,image=image,observations=observed,ocr_warning=warning,labelled=labelled,label_conflicts=label_conflicts,diagram=diagram,
+                       native_labels=native_labels,native_conflicts=native_conflicts)
     derived,conflicts,known,tiers,blocked=solve_measurements(facts,details=True)
     observations=list(session.get('observations',[]))
     label_conflicts=session.get('label_conflicts',set())
@@ -559,6 +574,30 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         if k not in fusion and k not in rejected:
             fusion[k]=v
             origins[k]='estimada por linhas do desenho'
+    raster_fallback=session.get('raster_ai_evidence') and not manual_cabinet
+    if raster_fallback:
+        from cabinet import REQUIRED
+        # Only typed values or independently parsed native PDF cotas can satisfy
+        # the gate. OCR disagreements may block, but OCR/model agreement alone
+        # cannot confirm a raster digit or an AI-derived relation.
+        answers={**(user_dimensions or {}),**(cabinet_answers or {})}
+        trusted,native_origins,_,_=fuse([],session.get('native_labels',{}),{},
+                                      session.get('native_conflicts',set()),answers)
+        for key in rejected:
+            if key not in answers: trusted.pop(key,None)
+        pending=[key for key in REQUIRED if key not in trusted]
+        session['dimension_evidence']=trusted
+        session['raster_ai_pending']=bool(pending)
+        if pending:
+            questions=[CABINET_FIELDS[key] for key in pending]
+            session['questions']=questions
+            return {'unit':'mm','questions':questions,
+                    'warnings':['A foto não confirmou todas as medidas. O modelo e a exportação ficam bloqueados até a confirmação.'],
+                    'overall_mm':[],'pieces':[],
+                    'visual_draft':provisional({'visual_volume':trusted},{},set(pending))}
+        fusion=trusted
+        origins={key:native_origins[key] for key in fusion}
+        rejected=set()
     provisional_facts={'visual_volume':fusion}
     session['dimension_evidence']={k:v for k,v in fusion.items() if not origins[k].startswith('estimada')}
     estimated=any(v.startswith('estimada') for v in origins.values())
@@ -576,7 +615,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
     if rear_conflict: blocked=blocked | {'fundo_mm'}
     cabinet=cabinet_preview(facts_for_cabinet,{**cabinet_known,**fusion},effective_answers,manual=manual_cabinet,
                             source_tiers={**tiers,**origins},blocked=rejected|{k for k in blocked if detail_aliases.get(k,k) in detail_keys})
-    if cabinet is not None and (not footprint or manual_cabinet):
+    if cabinet is not None and (not footprint or manual_cabinet) and not raster_fallback:
         notify('3/5 • Montando e conferindo a prévia pelas cotas')
         session['questions']=cabinet['questions']
         if cabinet['questions']: cabinet['visual_draft']=provisional(provisional_facts,{},rejected)
@@ -628,10 +667,14 @@ Tampo em L ou U é uma peça profile em xy, sem preencher o recorte; painel incl
             # A partial list from the AI is not proof of the indicated profile.
             result=withheld_shape()
         session['questions']=result.get('questions',[])
+        if raster_fallback:
+            session['raster_ai_pending']=bool(session['questions'])
         if session['questions']:
             result['visual_draft']=provisional(provisional_facts,{},rejected,result)
-        elif estimated:
+        elif estimated or (raster_fallback and not _raster_whole_box(result)):
             result['visual_draft']={'kind':'estimated','model':result.copy()}
+            if raster_fallback:
+                result['warnings'].append('As cotas externas foram confirmadas; a geometria interna lida pela IA é só uma prévia e não pode ser exportada.')
         for msg in scale_notes:
             if msg not in result['warnings']: result['warnings'].append(msg)
         for msg in conflicts:
@@ -642,7 +685,7 @@ Tampo em L ou U é uma peça profile em xy, sem preencher o recorte; painel incl
         if not q:
             dims=data['overall_mm']
             for axis,actual in zip(('largura_mm','profundidade_mm','altura_mm'),dims):
-                if axis in fusion and abs(actual-fusion[axis])>.5:
+                if axis in fusion and abs(actual-fusion[axis])>(1e-6 if raster_fallback else .5):
                     raise ValueError(f'{axis}: cota de referência {fusion[axis]:g} mm, modelo {actual:g} mm')
             if footprint and not check_footprint(footprint,parts,fusion):
                 raise ValueError(footprint.why())

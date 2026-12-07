@@ -95,25 +95,24 @@ class Cabinets(TestCase):
         self.assertEqual(preview(facts(),{'largura_total':1200},{'largura_mm':1150})['overall_mm'][0],1150)
         self.assertTrue(preview(facts(),{},blocked={'largura_mm'})['questions'])
 
-    def test_reducao_de_chamadas_e_reaproveitamento(self):
+    def test_cabinet_photo_reuses_ocr_and_requests_only_unconfirmed_outer_axes(self):
         im=Image.new('RGB',(60,60)); session={}
         with patch('vision.offline_ocr',return_value='') as ocr,patch('vision._chat',return_value=facts(d=None)) as chat:
             self.assertTrue(vision.analyze(im,'','',session=session)['questions'])
             data=vision.analyze(im,'','',session=session,cabinet_answers={'profundidade_mm':380})
-            self.assertEqual(len(data['pieces']),6)
+            self.assertEqual(data['pieces'],[])
+            self.assertEqual(data['questions'],['Largura total (mm)','Altura total (mm)'])
             self.assertEqual(ocr.call_count,1);self.assertEqual(chat.call_count,1)
-            vision.analyze(im,'','',session=session,cabinet_answers={'profundidade_mm':385,'porta_mm':20})
-            self.assertEqual(chat.call_count,1)
 
-    def test_deduz_cota_quando_a_equacao_permite(self):
+    def test_relacao_da_ia_sem_prova_na_foto_nao_confirma_cota(self):
         f=facts(w=None)
         f['measurements']=[{'name':'soma','mm':2200,'source':'cota explícita de dois módulos iguais'}]
         f['relations']=[{'terms':[{'name':'soma','coefficient':1},{'name':'largura_mm','coefficient':-2}],
                          'rhs_mm':0,'source':'duas caixas de largura igual'}]
         with patch('vision.offline_ocr',return_value=''),patch('vision._chat',return_value=f):
             m=vision.analyze(Image.new('RGB',(50,50)),'','')
-        self.assertEqual(m['overall_mm'][0],1100)
-        self.assertEqual(m['cabinet_preview']['sources']['largura_mm'],'calculada')
+        self.assertEqual(m['pieces'],[])
+        self.assertIn('Largura total (mm)',m['questions'])
 
     def test_manual_independe_de_ia_e_ocr(self):
         with patch('vision._chat') as chat,patch('vision.offline_ocr') as ocr:
