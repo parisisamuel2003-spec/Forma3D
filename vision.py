@@ -559,6 +559,12 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             encoded_views.append(encoded)
             if warn: failures.append(f'Vista {index}: {warn}')
             observed.append((observation,size))
+        if not observed and extra_views and session.get('drawer_view_review'):
+            result=orthographic_drawer_review.review()
+            result['caption_detail']['status']='Os recortes não confirmaram as cotas de cada peça.'
+            result['questions']=['Reenvie os recortes com as linhas de chamada e os valores legíveis. Se duas cotas do mesmo trecho não conferirem, confirme qual vale.']
+            session['questions']=result['questions']
+            return result
         if not observed: raise ValueError('Não consegui interpretar as vistas. Tente um PDF cotado ou uma foto mais nítida.')
         if not (footprint or manual_cabinet or instructions.strip() or dimensions_entered or text.strip() or len(inputs)!=1):
             panel_axes=panel_weak_axes(captured[0][2] or '',observed[0][0])
