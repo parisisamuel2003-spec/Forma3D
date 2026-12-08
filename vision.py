@@ -10,6 +10,7 @@ import semicircular_panel
 import native_panel
 import advanced_panel
 import pdf_caption_items
+import orthographic_drawer_review
 import drawer_view_links
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
@@ -39,6 +40,9 @@ def load_reference(path,page=0):
             pix=pg.get_pixmap(matrix=fitz.Matrix(zoom,zoom),alpha=False)
             im=Image.frombytes('RGB',(pix.width,pix.height),pix.samples)
             im.info['forma3d_reference_id']=uuid.uuid4()
+            drawing_text=pg.get_text()
+            if len(drawing_text)<=12000 and orthographic_drawer_review.drawer_views_present(drawing_text):
+                im.info['forma3d_drawer_views_present']=True
             if proof: im.info['forma3d_native_panel']=proof
             # Evidence is attached to this exact rasterized native page.
             if native_text.strip() and len(full_text)<=3000:
@@ -300,6 +304,12 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                 session['questions']=direct['questions']
                 notify('5/5 • Cotas conferidas nas linhas do PDF, sem carregar a IA')
                 return direct
+    if (im is not None and not (manual_cabinet or dimensions_entered or extra_views or instructions.strip())
+            and im.info.get('forma3d_drawer_views_present')):
+        result=orthographic_drawer_review.review()
+        session.update(questions=result['questions'],drawer_view_review=True)
+        notify('5/5 • Vistas identificadas; falta conferir suas cotas')
+        return result
     if 'semicircle_axes' in session and not (manual_cabinet or extra_views or user_dimensions):
         axes=semicircular_panel.answer(session['semicircle_axes'],instructions)
         if result:=semicircular_panel.model(axes):

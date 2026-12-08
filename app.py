@@ -25,7 +25,8 @@ def caption_route(image, *, edited=False, extra=()):
     if not isinstance(info,dict): return False
     ready=info.get('forma3d_caption_ready')
     return bool(info.get('forma3d_catalog_items') or
-                (ready and not edited and (not extra or ready[0].get('caption_link'))))
+                (ready and not edited and (not extra or ready[0].get('caption_link'))) or
+                (info.get('forma3d_drawer_views_present') and not edited and not extra))
 
 
 class ScrollFrame(ttk.Frame):
@@ -592,7 +593,9 @@ class App(tk.Tk):
             new_values={**self.ai_session.get('manual_fields',{}),**user_dimensions,**new_values}
             if any(k not in new_values for k in ('largura_mm','altura_mm','profundidade_mm')):
                 return self.error('Para a prévia de armário, informe largura, altura e profundidade total.')
-        elif not caption and (self.cabinet_inputs or self.answers or self.ai_session.get('questions')) and not (new_values or reply or user_dimensions):
+        elif (not caption and (self.cabinet_inputs or self.answers or self.ai_session.get('questions'))
+              and not (new_values or reply or user_dimensions)
+              and not (self.ai_session.get('drawer_view_review') and (self.extra_views or instructions))):
             return self.error('Preencha ao menos uma resposta ou cota antes de continuar. A análise anterior foi preservada.')
         setup=not(caption or manual or self.cabinet_inputs or self.ai_session.get('part_sources')) and needs_setup()
         if setup and not messagebox.askyesno('Preparação inicial','O Forma3D precisa baixar o motor e o modelo de IA uma única vez (vários GB). Reserve espaço livre e mantenha a internet ligada. Depois disso, a análise funciona offline e as referências ficam neste computador. Iniciar preparação?'): return
