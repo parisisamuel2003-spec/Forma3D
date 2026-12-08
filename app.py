@@ -331,6 +331,7 @@ class App(tk.Tk):
         menu.set('Escolha o item para conferir')
         menu.pack(fill='x',pady=(4,0))
         verified_details={}
+        pending_views={}
         messages={}
         def export_selected():
             index=menu.current()
@@ -388,13 +389,24 @@ class App(tk.Tk):
             if len(files)>3:return self.error('Selecione até três PDFs de detalhe.')
             try:
                 tagged=[load_reference(file,0)[0].info.get('forma3d_tagged_native_view') for file in files]
-                result,_=combine_drawer_views(ready,tagged)
+                # A single valid view can be held while the same item stays in this analysis.
+                # Choosing a fresh pair starts over, without erasing the last valid model on error.
+                pending=pending_views.get(index, [])
+                incoming=([*pending,*tagged] if len(tagged)==1 and tagged[0] not in pending else tagged)
+                result,_=combine_drawer_views(ready,incoming,keep_single=True)
             except (OSError,ValueError,RuntimeError) as exc:
                 return self.error(exc)
             accepted=result.get('caption_verified_views') and result['questions']==[DRAWER_DETAIL_NEXT]
             if accepted:
                 verified_details[index]=result
+                pending_views.pop(index,None)
                 messages[index]=result['caption_detail']['note']
+            elif result.get('caption_pending_view_pair'):
+                if index not in verified_details:
+                    pending_views[index]=tagged
+                    messages[index]='Vista guardada para este gaveteiro. '+result['questions'][0]
+                else:
+                    messages[index]='A prévia anterior foi mantida. Para substituí-la, selecione as duas vistas juntas.'
             else:
                 messages[index]='Vistas não combinadas: '+result['questions'][0]
             selected(None)

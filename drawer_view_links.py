@@ -43,7 +43,7 @@ def _sections(lines):
     return found if origin and found and all(found.values()) else None
 
 
-def combine(ready, documents):
+def combine(ready, documents, *, keep_single=False):
     """Keep the confirmed draft if an added file is mismatched or incomplete."""
     from caption_drawer import preview
     prior,axes = ready
@@ -73,7 +73,10 @@ def combine(ready, documents):
             merged[section] = rows
     if set(merged)!={'vista frontal','corte lateral'}:
         missing = 'corte lateral' if 'vista frontal' in merged else 'vista frontal'
-        return reject(f'Falta o PDF de {missing} cotado com a mesma referência do móvel.')
+        result, axes = reject(f'Falta o PDF de {missing} cotado com a mesma referência do móvel.')
+        if keep_single and len(merged)==1:
+            result['caption_pending_view_pair']=True
+        return result, axes
     blocks = [caption,'Origem: canto inferior esquerdo frontal']
     for section,rows in merged.items():
         blocks.extend([section,*rows])
