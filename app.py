@@ -15,6 +15,9 @@ from round_table import MANUAL_FIELDS as TABLE_FIELDS, manual_round_table
 from export_files import free_stem, write_new_file
 from reference_skp import reference_box, write_reference_skp
 from caption_modules import draft as catalog_volume
+from drawer_view_links import combine as combine_drawer_views
+from drawer_details import NEXT as DRAWER_DETAIL_NEXT
+from catalog_review import write_linked_review
 
 
 def caption_route(image, *, edited=False, extra=()):
@@ -327,8 +330,27 @@ class App(tk.Tk):
         menu=ttk.Combobox(self.questions_panel,values=labels,state='readonly',width=43)
         menu.set('Escolha o item para conferir')
         menu.pack(fill='x',pady=(4,0))
+        verified_details={}
+        messages={}
+        def export_selected():
+            index=menu.current()
+            if revision!=self.analysis_revision or self.busy:return
+            if index not in verified_details:
+                return self.export_reference_volume()
+            result=verified_details[index]
+            tag=items[index]['linked_caption'][0]['caption_link']['id']
+            if not messagebox.askyesno('Salvar peças para revisão',
+                'O arquivo inclui só as peças cotadas. Não é o móvel completo nem serve para fabricação. Salvar?',parent=self):
+                return
+            folder=filedialog.askdirectory(title='Pasta do SKP para revisão',parent=self)
+            if not folder:return
+            try:
+                path=write_linked_review(result,tag,Path(folder))
+            except (OSError,ValueError,RuntimeError) as exc:
+                return self.error(exc)
+            messagebox.showinfo('Peças para revisão',f'SKP salvo: {path.name}',parent=self)
         export_ref=ttk.Button(self.details_actions,text='Salvar volume de referência (.skp)',
-                              command=self.export_reference_volume,state='disabled')
+                              command=export_selected,state='disabled')
         export_ref.pack(side='left',pady=(4,0))
         verified={}
         def confirm_order():
@@ -356,19 +378,45 @@ class App(tk.Tk):
             selected(None)
         axis_btn=ttk.Button(self.questions_panel,text='Confirmar cotas da estante',command=confirm_order,state='disabled')
         axis_btn.pack(anchor='w',pady=(4,0))
+        def attach_drawer():
+            index=menu.current()
+            if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
+            ready=items[index].get('linked_caption')
+            if not ready:return
+            files=filedialog.askopenfilenames(title='PDFs cotados deste gaveteiro',filetypes=[('PDF','*.pdf')],parent=self)
+            if not files or revision!=self.analysis_revision or menu.current()!=index:return
+            if len(files)>3:return self.error('Selecione até três PDFs de detalhe.')
+            try:
+                tagged=[load_reference(file,0)[0].info.get('forma3d_tagged_native_view') for file in files]
+                result,_=combine_drawer_views(ready,tagged)
+            except (OSError,ValueError,RuntimeError) as exc:
+                return self.error(exc)
+            accepted=result.get('caption_verified_views') and result['questions']==[DRAWER_DETAIL_NEXT]
+            if accepted:
+                verified_details[index]=result
+                messages[index]=result['caption_detail']['note']
+            else:
+                messages[index]='Vistas não combinadas: '+result['questions'][0]
+            selected(None)
+        attach_btn=ttk.Button(self.questions_panel,text='Adicionar vistas cotadas do gaveteiro',
+                              command=attach_drawer,state='disabled')
+        attach_btn.pack(anchor='w',pady=(4,0))
         def selected(_event):
             if revision!=self.analysis_revision or self.busy:return
             index=menu.current()
             if not 0<=index<len(items):return
             entry=items[index]
-            draft=verified.get(index,entry['draft'])
-            export_ref.state(['!disabled' if reference_box(draft) else 'disabled'])
+            detail=verified_details.get(index)
+            draft=detail['visual_draft'] if detail else verified.get(index,entry['draft'])
+            export_ref.configure(text='Salvar peças para revisão (.skp)' if detail else 'Salvar volume de referência (.skp)')
+            export_ref.state(['!disabled' if detail or reference_box(draft) else 'disabled'])
             axis_btn.state(['!disabled' if entry.get('axis_order_mm') else 'disabled'])
+            attach_btn.state(['!disabled' if entry.get('linked_caption') else 'disabled'])
             self.reference_focus(entry['focus'])
             if draft:
                 self.show_visual_draft(draft,revision)
                 self.status.set(entry.get('status') or 'Prévia parcial • chapa pelas cotas da legenda')
-                self.note(('Ordem das cotas confirmada. Faltam as posições das prateleiras e as peças internas.' if index in verified else entry.get('note')) or 'Ganchos sem cotas. Para detalhar, importe o desenho cotado só deste painel.')
+                self.note(messages.get(index) or ('Ordem das cotas confirmada. Faltam as posições das prateleiras e as peças internas.' if index in verified else entry.get('note')) or 'Ganchos sem cotas. Para detalhar, importe o desenho cotado só deste painel.')
             else:
                 self.clear_model()
                 self.status.set('Prévia ainda não disponível para este móvel.')

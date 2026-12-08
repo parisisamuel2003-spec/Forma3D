@@ -6,6 +6,7 @@ from fitz import TEXT_PRESERVE_LIGATURES, TEXT_PRESERVE_WHITESPACE
 import caption_panel
 import caption_drawer
 import caption_modules
+import drawer_view_links
 from labelled_dimensions import extract, normalized
 
 # Match headings, not sentences talking about an interior part. This is an
@@ -84,9 +85,19 @@ def inspect(page):
             if total == 1:
                 return [], read
             detail = read[0].get('caption_detail', {}) if read else {}
+            linked=None
+            if read and (tag:=read[0].get('caption_link')):
+                # A repeated tag would let a chosen item borrow another item's
+                # measurements. Accept only IDs unique across the principal PDF.
+                doc=page.parent
+                if doc and len(doc)<=60 and sum(
+                    drawer_view_links.identifiers(p.get_text()).count(tag['id']) for p in doc
+                )==1:
+                    linked=read
             result.append({'label': detail.get('label', rows[i][:72]), 'focus': focus,
                            'draft': read[0]['visual_draft'] if read else None,
-                           'status': detail.get('status'), 'note': detail.get('note')})
+                           'status': detail.get('status'), 'note': detail.get('note'),
+                           'linked_caption':linked})
     return result, None
 
 

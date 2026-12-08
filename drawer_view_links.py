@@ -8,8 +8,12 @@ from labelled_dimensions import normalized
 _ID = re.compile(r'^\s*referencia do movel\s*:\s*([a-z0-9][a-z0-9-]{3,31})\s*$')
 
 
+def identifiers(text):
+    return [m[1] for row in normalized(text).splitlines() if (m:=_ID.fullmatch(row))]
+
+
 def reference(text):
-    tagged = [m[1] for row in normalized(text).splitlines() if (m:=_ID.fullmatch(row))]
+    tagged = identifiers(text)
     if len(tagged)==1 and re.search('[a-z]',tagged[0]) and re.search('[0-9]',tagged[0]):
         return tagged[0]
     return None
