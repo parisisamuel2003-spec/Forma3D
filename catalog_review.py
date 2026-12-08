@@ -27,3 +27,41 @@ def write_linked_review(result, tag, folder):
     target=folder/(free_stem(folder,base,[suffix])+suffix)
     write_new_file(target,lambda path:skp(spec,parts,path))
     return target
+
+def page_summary(items):
+    groups = {entry['caption_group'] for entry in items if 'caption_group' in entry}
+    count = len(groups) + sum('caption_group' not in entry for entry in items)
+    label = 'item reconhecido' if count == 1 else 'itens reconhecidos'
+    summary = f'{count} {label} nesta página'
+    if groups:
+        summary += f' · {len(items)} linhas para revisar, incluindo trechos'
+    return summary
+
+
+def review_text(entry, draft, has_details=False):
+    from reference_skp import reference_box
+    box = reference_box(draft)
+    if has_details:
+        return ('Já há peças cotadas separadas para revisão. O arquivo não é o móvel completo.\n\n'
+                + NEXT)
+    if box:
+        source, (width, depth, height) = box
+        prefix = f'Volume externo de referência: L {width:g} × A {height:g} × P {depth:g} mm.\n\n'
+        next_view = {
+            'painel': 'Para posicionar os ganchos, use uma vista frontal cotada com as posições dos ganchos.',
+            'gaveteiro': 'Para separar as peças, use frente e corte lateral cotados das frentes e divisórias deste gaveteiro.',
+            'estante': 'Para separar as peças, use a frente cotada com alturas das prateleiras e o corte com profundidades e espessuras.',
+            'armario': 'Para montar o armário, use a planta cotada que localiza cada trecho e detalha as quinas. Para as peças internas, use frentes e cortes cotados.',
+        }
+        if source == 'estante' and draft.get('reference_scope'):
+            prefix = prefix.replace(' mm.', ' mm ('+draft['reference_scope']+').')
+        return prefix + next_view[source]
+    if entry.get('axis_order_mm'):
+        missing = []
+        if not entry.get('axis_order'):
+            missing.append('a ordem das três cotas da legenda (L, A e P)')
+        if entry.get('scope_required'):
+            missing.append('se as medidas são de uma unidade ou do conjunto')
+        if missing:
+            return 'Antes de salvar um volume, confirme ' + ' e '.join(missing) + '. Use “Confirmar cotas da estante”.'
+    return 'Ainda não há cotas externas confirmadas para este item. Importe uma vista cotada só deste móvel.'

@@ -32,6 +32,12 @@ class CatalogScopeUI(TestCase):
             button=next(x for x in app.details_actions.winfo_children() if isinstance(x,ttk.Button))
             menu.current(0); menu.event_generate('<<ComboboxSelected>>'); app.update()
             self.assertTrue(button.instate(['disabled']))
+            review=next(x for x in app.questions_panel.winfo_children() if isinstance(x,ttk.Button)
+                        and 'Revisar' in x.cget('text'))
+            with patch('app.messagebox.showinfo') as dialog:
+                review.invoke()
+                self.assertIn('ordem das três cotas',dialog.call_args.args[1])
+                self.assertIn('uma unidade ou do conjunto',dialog.call_args.args[1])
             with patch('app.simpledialog.askstring',return_value='lap'),patch('app.messagebox.askyesnocancel',return_value=None):
                 confirm.invoke()
             self.assertTrue(button.instate(['disabled']))
@@ -40,6 +46,10 @@ class CatalogScopeUI(TestCase):
             self.assertFalse(button.instate(['disabled']))
             self.assertEqual(reference_box(app.visual_draft),('estante',(1420,430,1950)))
             self.assertEqual(app.visual_draft['reference_scope'],'conjunto')
+            with patch('app.messagebox.showinfo') as dialog:
+                review.invoke()
+                self.assertIn('P 430 mm (conjunto)',dialog.call_args.args[1])
+                self.assertIn('alturas das prateleiras',dialog.call_args.args[1])
             with patch.object(app,'error') as error:
                 app.export()
                 error.assert_called_once()

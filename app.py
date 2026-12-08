@@ -17,7 +17,7 @@ from reference_skp import reference_box, write_reference_skp
 from caption_modules import draft as catalog_volume
 from drawer_view_links import combine as combine_drawer_views
 from drawer_details import NEXT as DRAWER_DETAIL_NEXT
-from catalog_review import write_linked_review
+from catalog_review import page_summary, review_text, write_linked_review
 
 
 def caption_route(image, *, edited=False, extra=()):
@@ -326,6 +326,7 @@ class App(tk.Tk):
         self.show_detail_actions(124)
         ttk.Label(self.questions_panel,text='Móveis e trechos cotados nesta página',
                   style='Section.TLabel').pack(anchor='w')
+        ttk.Label(self.questions_panel,text=page_summary(items),wraplength=360).pack(anchor='w')
         labels=[f"{i}. {entry['label']}" for i,entry in enumerate(items,1)]
         menu=ttk.Combobox(self.questions_panel,values=labels,state='readonly',width=43)
         menu.set('Escolha o item para conferir')
@@ -413,6 +414,16 @@ class App(tk.Tk):
         attach_btn=ttk.Button(self.questions_panel,text='Adicionar vistas cotadas do gaveteiro',
                               command=attach_drawer,state='disabled')
         attach_btn.pack(anchor='w',pady=(4,0))
+        def review_selected():
+            index=menu.current()
+            if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
+            entry=items[index]
+            detail=verified_details.get(index)
+            draft=detail['visual_draft'] if detail else verified.get(index,entry['draft'])
+            messagebox.showinfo(entry['label'],review_text(entry,draft,bool(detail)),parent=self)
+        review_btn=ttk.Button(self.questions_panel,text='Revisar o que falta',
+                              command=review_selected,state='disabled')
+        review_btn.pack(anchor='w',pady=(4,0))
         def selected(_event):
             if revision!=self.analysis_revision or self.busy:return
             index=menu.current()
@@ -424,6 +435,7 @@ class App(tk.Tk):
             export_ref.state(['!disabled' if detail or reference_box(draft) else 'disabled'])
             axis_btn.state(['!disabled' if entry.get('axis_order_mm') else 'disabled'])
             attach_btn.state(['!disabled' if entry.get('linked_caption') else 'disabled'])
+            review_btn.state(['!disabled'])
             self.reference_focus(entry['focus'])
             if draft:
                 self.show_visual_draft(draft,revision)

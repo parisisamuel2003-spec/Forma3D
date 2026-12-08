@@ -80,6 +80,9 @@ def inspect(page):
                 if not read:
                     sections=caption_modules.inspect(chunk, known, conflicts, focus)
                     if sections:
+                        if len(sections)>1:
+                            for section in sections:
+                                section['caption_group']=(index,i)
                         result.extend(sections)
                         continue
             if total == 1:
