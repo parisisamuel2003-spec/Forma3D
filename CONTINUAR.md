@@ -363,3 +363,5 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Rodada 18h: Rio Novo agora chega a um SKP de referência de 1740 × 500 × 1970 mm pelo fluxo de importação/exportação em teste local; OpenSKP confirmou um componente de seis faces. 60 testes passaram, sem janela Windows ou alteração do Dell. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
 
 - Rodada 18h30: no corte BB de Rio Novo, protótipo confirmou duas prateleiras com 440 mm de profundidade e 30 mm de espessura, sem usar a largura de vão. Sem exportação de prateleiras; 63 testes passaram. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
+
+- Rodada 19h: a importação de Rio Novo liga o corte BB à planta e apresenta duas prateleiras. Com larguras simuladas no teste, exporta duas chapas avulsas editáveis; sem largura confirmada não exporta a peça. Próximo: priorizar montagem de um móvel reto com larguras, alturas e posições comprováveis, usando uma prancha nova completa se faltarem em Rio Novo. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).

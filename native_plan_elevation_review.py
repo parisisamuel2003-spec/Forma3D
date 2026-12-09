@@ -128,4 +128,17 @@ def entries(page):
                                 "model": {"unit": "mm", "overall_mm": size, "questions": [], "warnings": [],
                                           "pieces": [{"name": label, "shape": "box", "origin_mm": [0,0,0],
                                                       "size_mm": size}]}}})
+        from native_linked_shelf_review import read_linked
+        shelves = read_linked(page,report)
+        for index,shelf in enumerate(shelves,1):
+            focus = [v/axis for v,axis in zip(shelf["section_trace"], (width,height)*2)]
+            cut = shelf["cut_views"][0].split()[-1].upper()
+            items.append({"label": f"Detalhe {report['detail']} - prateleira {index} (corte {cut})",
+                          "focus": focus,
+                          "status": "Profundidade e espessura confirmadas no corte",
+                          "note": f"{shelf['depth_mm']:g} mm de profundidade e "
+                                  f"{shelf['thickness_mm']:g} mm de espessura. "
+                                  "Informe a largura da peça para salvar uma chapa avulsa de revisão. "
+                                  "Posição de montagem não confirmada.",
+                          "shelf": shelf, "cabinet_extents": (d,w,h), "draft": None})
     return items
