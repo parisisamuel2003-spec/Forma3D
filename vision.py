@@ -21,6 +21,7 @@ import cabinet_shelf_position
 import cabinet_sliding_panels
 import gav_vector_fronts
 import native_drawer_height_chains
+import native_spec_drawer_fronts
 import drawer_view_links
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
@@ -52,7 +53,7 @@ def unique_parts_table_page(path):
                 page = doc[i]
                 text = page.get_text()
                 if len(text) <= 12000 and (panel_table.extract(page, text) or coded_panel_table.inspect(page, text)
-                        or visual_panel_table.extract(page,tess)):
+                        or visual_panel_table.extract(page,tess) or native_spec_drawer_fronts.extract(page)):
                     if found is not None:
                         return None
                     found = i + 1
@@ -90,7 +91,11 @@ def load_reference(path,page=0):
                 if not pg.rotation and drawer_view_links.reference(native_text):
                     im.info['forma3d_tagged_native_view']=native_text
             if not (proof or im.info.get('forma3d_catalog_items') or im.info.get('forma3d_caption_ready')) and len(drawing_text)<=12000:
-                if blanks:=vector_blank.entries(pg) or panel_table.entries(pg,drawing_text):
+                if items:=native_spec_drawer_fronts.extract(pg):
+                    im.info['forma3d_catalog_items']=native_spec_drawer_fronts.entries(items)
+                elif items:=native_spec_drawer_fronts.diagnostic(pg):
+                    im.info['forma3d_catalog_items']=items
+                elif blanks:=vector_blank.entries(pg) or panel_table.entries(pg,drawing_text):
                     im.info['forma3d_catalog_items']=blanks
                 elif report:=coded_panel_table.inspect(pg,drawing_text):
                     if items:=coded_panel_table.entries(report):
