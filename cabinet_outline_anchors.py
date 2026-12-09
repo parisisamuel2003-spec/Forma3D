@@ -216,7 +216,7 @@ def reference_entries(report,unit=None):
         else:
             shelf={k:v for k,v in shelf.items() if k!='vertical_position'}
         items.append({'label':'Prateleira removível - falta largura','focus':shelf['focus'],
-                      'draft':None,'shelf':shelf,'cabinet_extents':(xyz[2],xyz[0]),
+                      'draft':None,'shelf':shelf,'cabinet_extents':(xyz[2],xyz[0],xyz[1]),
                       'note':f"Detalhe {shelf['detail']}: profundidade {shelf['depth_mm']:g} mm, "
                              f"espessura {shelf['thickness_mm']:g} mm. Informe a largura da peça, não a largura do vão."
                              +(f" Face inferior a {z['z_mm']:g} mm da base, conferida nos cortes." if z else ''),

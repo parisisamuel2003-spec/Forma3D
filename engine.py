@@ -146,7 +146,7 @@ def dimensions(s):
     w,h,d=s.largura*10,s.altura*10,s.profundidade*10; a=max(w,h,d)*.08
     return [((0,0,0),(w,0,0),(0,-a,0),s.largura),((0,0,0),(0,0,h),(-a,0,0),s.altura),((w,0,0),(w,d,0),(a,0,0),s.profundidade)]
 
-def skp(s,parts,path,modern=True):
+def skp(s,parts,path,modern=True,*,camera_origin_mm=None,show_dimensions=True):
     from openskp import create,create_vff
     b=create_vff() if modern else create()
     if not modern: b.set_document_options(length_unit=3,length_precision=2)
@@ -169,9 +169,11 @@ def skp(s,parts,path,modern=True):
         defs.append((obj,origin))
     for obj,o in defs: b.add_instance(obj,translation=o)
     def inc(p): return tuple(v/25.4 for v in p)
-    for a,c,v,val in dimensions(s): b.add_dimension(inc(a),inc(c),offset_vector=inc(v),layer=layer,text=f'{val:g} cm' if modern else '')
+    if show_dimensions:
+        for a,c,v,val in dimensions(s): b.add_dimension(inc(a),inc(c),offset_vector=inc(v),layer=layer,text=f'{val:g} cm' if modern else '')
     if modern:
         t=(s.largura*5/25.4,s.profundidade*5/25.4,s.altura*5/25.4); r=max(t)*2
+        if camera_origin_mm is not None: t=tuple(a+b/25.4 for a,b in zip(t,camera_origin_mm))
         b.set_camera((t[0]+r*1.4,t[1]-r*2.5,t[2]+r*1.3),t,up=(0,0,1),perspective=True,fov=35)
     b.save(str(path))
 

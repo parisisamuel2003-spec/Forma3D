@@ -30,6 +30,27 @@ def caption_route(image, *, edited=False, extra=()):
                 (info.get('forma3d_drawer_views_present') and not edited and not extra))
 
 
+
+def ask_shelf_offsets(parent, initial=('', '')):
+    class Offsets(simpledialog.Dialog):
+        def body(self, panel):
+            boxes=[]
+            for i,label in enumerate(('Da lateral esquerda externa até a prateleira (mm)',
+                                       'Da frente externa até a frente da prateleira (mm)')):
+                ttk.Label(panel,text=label,wraplength=270).grid(row=i,column=0,sticky='w',padx=5,pady=5)
+                field=ttk.Entry(panel,width=11)
+                field.insert(0,initial[i])
+                field.grid(row=i,column=1,padx=5)
+                boxes.append(field)
+            self.fields=boxes
+            return boxes[0]
+
+        def apply(self):
+            self.result=tuple(field.get().strip() for field in self.fields)
+
+    return Offsets(parent,title='Posicionar prateleira em planta').result
+
+
 class ScrollFrame(ttk.Frame):
     """Bounded form area with focus-driven scrolling for keyboard users."""
     def __init__(self, parent, *, height):
@@ -368,11 +389,27 @@ class App(tk.Tk):
         menu.set('Escolha o item para conferir')
         menu.pack(fill='x',pady=(4,0))
         verified_details={}
+        positions={}
         pending_views={}
         messages={}
         def export_selected():
             index=menu.current()
             if revision!=self.analysis_revision or self.busy:return
+
+            if index in positions:
+                from positioned_shelf_review import save
+                if not messagebox.askyesno('Salvar prateleira posicionada',
+                    'Este SKP contém só a prateleira, usando os recuos que você informou. Não inclui o armário nem serve para fabricação. Salvar?',parent=self):
+                    return
+                folder=filedialog.askdirectory(title='Pasta do SKP de revisão',parent=self)
+                if not folder or revision!=self.analysis_revision or menu.current()!=index:
+                    return
+                try:
+                    path=save(positions[index],folder)
+                except (KeyError,OSError,ValueError,RuntimeError) as exc:
+                    return self.error(exc)
+                messagebox.showinfo('Prateleira posicionada para revisão',f'SKP salvo: {path.name}',parent=self)
+                return
             if index not in verified_details:
                 return self.export_reference_volume()
             result=verified_details[index]
@@ -425,9 +462,10 @@ class App(tk.Tk):
             answer=simpledialog.askstring('Largura da prateleira',
                 'Informe a largura da própria prateleira em mm, sem usar a medida do vão.',parent=self)
             if answer is None or revision!=self.analysis_revision or menu.current()!=index:return
-            candidate=build(entry['shelf'],answer,*entry['cabinet_extents'])
+            candidate=build(entry['shelf'],answer,*entry['cabinet_extents'][:2])
             if not candidate:return self.error('Informe uma largura válida menor que a largura do armário.')
             verified[index]=candidate
+            positions.pop(index,None)
             height=entry['shelf'].get('checked_height_mm')
             messages[index]='A largura foi informada por você; profundidade e espessura vieram do detalhe. '
             if height is not None:
@@ -435,11 +473,31 @@ class App(tk.Tk):
             else:
                 messages[index]+='A posição no móvel não foi definida.'
             selected(None)
+
+        def confirm_shelf_offsets():
+            from positioned_shelf_review import apply
+            index=menu.current()
+            if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
+            original=verified.get(index)
+            entry=items[index]
+            if not original or not entry.get('shelf',{}).get('checked_height_mm'):return
+            prev=positions.get(index,{}).get('model',{}).get('pieces',[{}])[0].get('origin_mm')
+            values=ask_shelf_offsets(self,tuple(str(x) for x in prev[:2]) if prev else ('',''))
+            if values is None or revision!=self.analysis_revision or menu.current()!=index:return
+            candidate=apply(entry,original,*values)
+            if not candidate:
+                return self.error('Informe as duas distâncias positivas. A peça deve ficar dentro do volume externo.')
+            positions[index]=candidate
+            selected(None)
         shelf_btn=None
+        place_btn=None
         if any(entry.get('shelf') for entry in items):
             shelf_btn=ttk.Button(self.questions_panel,text='Informar largura da prateleira',
                                  command=confirm_shelf,state='disabled')
             shelf_btn.pack(anchor='w',pady=(4,0))
+            place_btn=ttk.Button(self.questions_panel,text='Informar posição em planta',
+                                 command=confirm_shelf_offsets,state='disabled')
+            place_btn.pack(anchor='w',pady=(4,0))
         def attach_drawer():
             index=menu.current()
             if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
@@ -479,7 +537,7 @@ class App(tk.Tk):
             if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
             entry=items[index]
             detail=verified_details.get(index)
-            draft=detail['visual_draft'] if detail else verified.get(index,entry['draft'])
+            draft=positions.get(index) or (detail['visual_draft'] if detail else verified.get(index,entry['draft']))
             messagebox.showinfo(entry['label'],review_text(entry,draft,bool(detail)),parent=self)
         review_btn=ttk.Button(self.questions_panel,text='Revisar o que falta',
                               command=review_selected,state='disabled')
@@ -490,20 +548,25 @@ class App(tk.Tk):
             if not 0<=index<len(items):return
             entry=items[index]
             detail=verified_details.get(index)
-            draft=detail['visual_draft'] if detail else verified.get(index,entry['draft'])
+            draft=positions.get(index) or (detail['visual_draft'] if detail else verified.get(index,entry['draft']))
             blank=(draft or {}).get('native_reference_volume')=='chapa'
-            export_ref.configure(text='Salvar peças para revisão (.skp)' if detail else
+            export_ref.configure(text='Salvar prateleira posicionada (.skp)' if index in positions else 'Salvar peças para revisão (.skp)' if detail else
                                  'Salvar chapa para revisão (.skp)' if blank else 'Salvar volume de referência (.skp)')
-            export_ref.state(['!disabled' if detail or reference_box(draft) else 'disabled'])
+            export_ref.state(['!disabled' if index in positions or detail or reference_box(draft) else 'disabled'])
             axis_btn.state(['!disabled' if entry.get('axis_order_mm') else 'disabled'])
             attach_btn.state(['!disabled' if entry.get('linked_caption') else 'disabled'])
             if shelf_btn: shelf_btn.state(['!disabled' if entry.get('shelf') else 'disabled'])
+            if place_btn: place_btn.state(['!disabled' if index in verified and entry.get('shelf',{}).get('checked_height_mm') else 'disabled'])
             review_btn.state(['!disabled'])
             self.reference_focus(entry['focus'])
             if draft:
                 self.show_visual_draft(draft,revision)
                 self.status.set(entry.get('status') or 'Prévia parcial • chapa pelas cotas da legenda')
                 self.note(messages.get(index) or ('Ordem das cotas confirmada. Faltam as posições das prateleiras e as peças internas.' if index in verified else entry.get('note')) or 'Ganchos sem cotas. Para detalhar, importe o desenho cotado só deste painel.')
+                if index in positions:
+                    ox,oy,oz=positions[index]['model']['pieces'][0]['origin_mm']
+                    self.status.set('Prateleira posicionada para revisão, sem as demais peças do armário.')
+                    self.note(f'Esquerda: {ox:g} mm e frente: {oy:g} mm informados por você. Altura da face inferior: {oz:g} mm conferidos nos cortes. Não usar para fabricação.')
             else:
                 self.clear_model()
                 self.status.set('Prévia ainda não disponível para este móvel.')
@@ -702,7 +765,11 @@ class App(tk.Tk):
             self.visual_draft=draft
             self.preview_meta=None; self.confirm.set(False)
             if draft.get('model'):
-                self.spec,self.parts,_,_=parse_geometry(draft['model'])
+                if draft['model'].get('review_kind')=='positioned_shelf':
+                    from positioned_shelf_review import geometry
+                    self.spec,self.parts=geometry(draft)
+                else:
+                    self.spec,self.parts,_,_=parse_geometry(draft['model'])
             else:
                 self.spec=None; self.parts=[]
             self.render()
