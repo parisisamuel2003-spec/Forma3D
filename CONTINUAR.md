@@ -325,3 +325,5 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Último avanço: [junção das vistas dentro do PDF](VALIDACAO_ARMARIO.md), validada em controles sintéticos. A próxima referência real é a prancha GAV da CLDF, página 3.
 
 - Na prancha CLDF GAV, o leitor já reconhece as três alturas e a espessura das frentes. Não atribui largura, posição ou recuo. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
+
+- Rodada 8h30: manual AZ-2020 validado (12 linhas, dois SKPs de chapa). Próxima fonte gráfica: gaveteiro CREA-PR p.17, cujo teste separa cadeias da frente e do corte. Ver [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).

@@ -14,6 +14,7 @@ import orthographic_drawer_review
 import vector_blank
 import panel_table
 import coded_panel_table
+import visual_panel_table
 import cabinet_outline_anchors
 import cabinet_shelf_anchors
 import cabinet_shelf_position
@@ -45,10 +46,12 @@ def unique_parts_table_page(path):
             if not 2 <= len(doc) <= 16 or doc.needs_pass:
                 return None
             found = None
+            tess=Path(os.environ.get("FORMA3D_TESSDATA") or app_root()/"tessdata")
             for i in range(1, len(doc)):
                 page = doc[i]
                 text = page.get_text()
-                if len(text) <= 12000 and (panel_table.extract(page, text) or coded_panel_table.inspect(page, text)):
+                if len(text) <= 12000 and (panel_table.extract(page, text) or coded_panel_table.inspect(page, text)
+                        or visual_panel_table.extract(page,tess)):
                     if found is not None:
                         return None
                     found = i + 1
@@ -93,6 +96,13 @@ def load_reference(path,page=0):
                         im.info['forma3d_catalog_items']=items
                     else:
                         im.info['forma3d_coded_table']=report
+                else:
+                    tess=Path(os.environ.get("FORMA3D_TESSDATA") or app_root()/"tessdata")
+                    try:
+                        if rows:=visual_panel_table.extract(pg,tess):
+                            im.info['forma3d_catalog_items']=visual_panel_table.entries(rows)
+                    except (OSError,ValueError,RuntimeError):
+                        pass
             if im.info.get('forma3d_drawer_views_present') and not any(
                     im.info.get(k) for k in ('forma3d_native_panel','forma3d_catalog_items','forma3d_caption_ready','forma3d_coded_table')):
                 tess=Path(os.environ.get('FORMA3D_TESSDATA') or app_root()/'tessdata')
