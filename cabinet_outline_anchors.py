@@ -205,7 +205,14 @@ def reference_entries(report,unit=None):
     d=draft('armario',xyz,'lap')
     if not d:
         return []
-    return [{'label':'Armário - volume externo','focus':None,'draft':d,
+    items=[{'label':'Armário - volume externo','focus':None,'draft':d,
              'status':'Volume externo conferido na planta, frente e corte',
              'note':f'Cotas gerais: {xyz[0]:g} × {xyz[1]:g} × {xyz[2]:g} mm (L × A × P). '
                     'Somente o volume externo; peças, portas, chanfro e ferragens não foram modelados.'}]
+    if (shelf:=report.get('shelf')) and shelf['depth_mm']<xyz[2]:
+        items.append({'label':'Prateleira removível - falta largura','focus':shelf['focus'],
+                      'draft':None,'shelf':shelf,'cabinet_extents':(xyz[2],xyz[0]),
+                      'note':f"Detalhe {shelf['detail']}: profundidade {shelf['depth_mm']:g} mm, "
+                             f"espessura {shelf['thickness_mm']:g} mm. Informe a largura da peça, não a largura do vão.",
+                      'status':'Prateleira localizada. Falta a largura da própria peça.'})
+    return items

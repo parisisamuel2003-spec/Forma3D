@@ -14,6 +14,7 @@ import orthographic_drawer_review
 import vector_blank
 import panel_table
 import cabinet_outline_anchors
+import cabinet_shelf_anchors
 import drawer_view_links
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
@@ -89,6 +90,9 @@ def load_reference(path,page=0):
                     try:
                         if outline:=cabinet_outline_anchors.inspect(pg,tess):
                             im.info['forma3d_outline_anchors']=outline
+                            if (tess/'por.traineddata').is_file():
+                                shelf=cabinet_shelf_anchors.harvest(pg,cabinet_outline_anchors._views(pg),tess)
+                                if shelf: outline['shelf']=shelf
                     except (OSError,ValueError,RuntimeError):
                         pass
             # A scan without a text layer must take the same OCR path as an image.

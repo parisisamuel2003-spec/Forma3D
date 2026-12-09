@@ -416,6 +416,25 @@ class App(tk.Tk):
             selected(None)
         axis_btn=ttk.Button(self.questions_panel,text='Confirmar cotas da estante',command=confirm_order,state='disabled')
         axis_btn.pack(anchor='w',pady=(4,0))
+        def confirm_shelf():
+            from cabinet_shelf_anchors import build
+            index=menu.current()
+            if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
+            entry=items[index]
+            if not entry.get('shelf'):return
+            answer=simpledialog.askstring('Largura da prateleira',
+                'Informe a largura da própria prateleira em mm, sem usar a medida do vão.',parent=self)
+            if answer is None or revision!=self.analysis_revision or menu.current()!=index:return
+            candidate=build(entry['shelf'],answer,*entry['cabinet_extents'])
+            if not candidate:return self.error('Informe uma largura válida menor que a largura do armário.')
+            verified[index]=candidate
+            messages[index]='A largura foi informada por você; profundidade e espessura vieram do detalhe. A posição da peça no móvel não foi definida.'
+            selected(None)
+        shelf_btn=None
+        if any(entry.get('shelf') for entry in items):
+            shelf_btn=ttk.Button(self.questions_panel,text='Informar largura da prateleira',
+                                 command=confirm_shelf,state='disabled')
+            shelf_btn.pack(anchor='w',pady=(4,0))
         def attach_drawer():
             index=menu.current()
             if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
@@ -473,6 +492,7 @@ class App(tk.Tk):
             export_ref.state(['!disabled' if detail or reference_box(draft) else 'disabled'])
             axis_btn.state(['!disabled' if entry.get('axis_order_mm') else 'disabled'])
             attach_btn.state(['!disabled' if entry.get('linked_caption') else 'disabled'])
+            if shelf_btn: shelf_btn.state(['!disabled' if entry.get('shelf') else 'disabled'])
             review_btn.state(['!disabled'])
             self.reference_focus(entry['focus'])
             if draft:
