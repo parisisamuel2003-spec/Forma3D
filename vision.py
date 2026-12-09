@@ -12,6 +12,7 @@ import advanced_panel
 import pdf_caption_items
 import orthographic_drawer_review
 import vector_blank
+import panel_table
 import drawer_view_links
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
@@ -53,7 +54,7 @@ def load_reference(path,page=0):
                 if not pg.rotation and drawer_view_links.reference(native_text):
                     im.info['forma3d_tagged_native_view']=native_text
             if not (proof or im.info.get('forma3d_catalog_items') or im.info.get('forma3d_caption_ready')) and len(drawing_text)<=12000:
-                if blanks:=vector_blank.entries(pg):
+                if blanks:=vector_blank.entries(pg) or panel_table.entries(pg,drawing_text):
                     im.info['forma3d_catalog_items']=blanks
             # A scan without a text layer must take the same OCR path as an image.
             text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
