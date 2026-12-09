@@ -21,11 +21,17 @@ def write_linked_review(result, tag, folder):
     spec,parts,questions,_=parse_geometry(data)
     if questions or not parts:
         raise ValueError('Nenhuma peça cotada disponível.')
+    # Preserve the shared cabinet origin from the cotated views instead of
+    # rebasing the review components to the minimum occupied coordinate.
+    origins=[tuple(piece['origin_mm']) for piece in data['pieces']]
+    for part,origin in zip(parts,origins,strict=True):
+        part.xyz=origin
+    camera=tuple(min(o[i] for o in origins) for i in range(3))
     folder=Path(folder)
     base=f'Forma3D_REVISAO_NAO_FABRICAR_{tag}'
     suffix='.skp'
     target=folder/(free_stem(folder,base,[suffix])+suffix)
-    write_new_file(target,lambda path:skp(spec,parts,path))
+    write_new_file(target,lambda path:skp(spec,parts,path,camera_origin_mm=camera,show_dimensions=False))
     return target
 
 def page_summary(items):

@@ -407,10 +407,11 @@ class App(tk.Tk):
         menu=ttk.Combobox(self.questions_panel,values=labels,state='readonly',width=43)
         menu.set('Escolha o item para conferir')
         menu.pack(fill='x',pady=(4,0))
-        verified_details={}
+        verified_details={i:e['auto_details'] for i,e in enumerate(items) if e.get('auto_details')}
         positions={}
         pending_views={}
-        messages={}
+        messages={i:'Vistas cotadas localizadas neste PDF. '+result['caption_detail']['note']
+                  for i,result in verified_details.items()}
         def export_selected():
             index=menu.current()
             if revision!=self.analysis_revision or self.busy:return
@@ -581,6 +582,8 @@ class App(tk.Tk):
             if draft:
                 self.show_visual_draft(draft,revision)
                 self.status.set(entry.get('status') or 'Prévia parcial • chapa pelas cotas da legenda')
+                if detail:
+                    self.status.set(detail['caption_detail']['status'])
                 self.note(messages.get(index) or ('Ordem das cotas confirmada. Faltam as posições das prateleiras e as peças internas.' if index in verified else entry.get('note')) or 'Ganchos sem cotas. Para detalhar, importe o desenho cotado só deste painel.')
                 if index in positions:
                     ox,oy,oz=positions[index]['model']['pieces'][0]['origin_mm']
@@ -595,6 +598,10 @@ class App(tk.Tk):
         self.status.set('Selecione um móvel. As cotas da página não serão misturadas.')
         self.note('A lista é formada pelas legendas. Só há prévia quando as cotas do item estão claras.')
         self.progress_finish('questions')
+
+        if len(items)==1 and 0 in verified_details:
+            menu.current(0)
+            selected(None)
 
     def show_round_refinement(self, form):
         self.clear_questions()

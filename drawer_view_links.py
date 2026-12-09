@@ -86,3 +86,35 @@ def combine(ready, documents, *, keep_single=False):
     if not result[0].get('caption_verified_views'):
         return reject(result[0]['questions'][0])
     return result
+
+def combine_pdf_pages(ready, page):
+    """Read supplementary native pages only when every same-ID page is a detail."""
+    prior,axes=ready
+    tag=prior.get('caption_link')
+    doc=page.parent
+    if not tag or prior.get('caption_verified_views') or not doc or not 2<=len(doc)<=16:
+        return None
+    item=tag['id']
+    if identifiers(page.get_text()).count(item)!=1:
+        return None
+    docs=[]
+    for i in range(len(doc)):
+        if i==page.number:
+            continue
+        view=doc[i]
+        source=view.get_text()
+        if item not in identifiers(source):
+            continue
+        # No caption, unrelated annotations, multiple IDs or rotated coordinate frame.
+        if view.rotation or len(source)>3000 or reference(source)!=item:
+            return None
+        lines=[row for row in source.splitlines() if not _ID.fullmatch(normalized(row))]
+        if not _sections(lines):
+            return None
+        docs.append(source)
+    if not docs:
+        return None
+    result,_=combine(ready,docs)
+    if result.get('caption_verified_views') and result['questions']==[detail.NEXT]:
+        return result
+    return None

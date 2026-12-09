@@ -321,3 +321,5 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Próxima etapa de qualidade: montar um móvel simples de ponta a ponta, usando frente, planta e corte cotados, sem fixar uma linha de produto. Só expandir a montagem após medir resultados em PDFs inéditos. Separar ausência de informação no desenho de falha de leitura; quando faltar uma cota ou vista, pedir apenas o necessário e não exportar como fabricação.
 
 - Teste mais recente: manual Esmeralda (31 linhas, a unidade precisa ser confirmada); veja a seção dedicada em [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
+
+- Último avanço: [junção das vistas dentro do PDF](VALIDACAO_ARMARIO.md), validada em controles sintéticos. A próxima referência real é a prancha GAV da CLDF, página 3.

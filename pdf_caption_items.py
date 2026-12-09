@@ -85,7 +85,8 @@ def inspect(page):
                                 section['caption_group']=(index,i)
                         result.extend(sections)
                         continue
-            if total == 1:
+            auto = drawer_view_links.combine_pdf_pages(read,page) if read else None
+            if total == 1 and not auto:
                 return [], read
             detail = read[0].get('caption_detail', {}) if read else {}
             linked=None
@@ -93,14 +94,14 @@ def inspect(page):
                 # A repeated tag would let a chosen item borrow another item's
                 # measurements. Accept only IDs unique across the principal PDF.
                 doc=page.parent
-                if doc and len(doc)<=60 and sum(
+                if auto or (doc and len(doc)<=60 and sum(
                     drawer_view_links.identifiers(p.get_text()).count(tag['id']) for p in doc
-                )==1:
+                )==1):
                     linked=read
             result.append({'label': detail.get('label', rows[i][:72]), 'focus': focus,
                            'draft': read[0]['visual_draft'] if read else None,
                            'status': detail.get('status'), 'note': detail.get('note'),
-                           'linked_caption':linked})
+                           'linked_caption':linked, 'auto_details':auto})
     return result, None
 
 
