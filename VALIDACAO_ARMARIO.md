@@ -1,0 +1,16 @@
+# Primeiro teste de montagem — armário reto
+
+## Controle com medidas conhecidas
+
+`qa_cabinet_first.py` gera dois PDFs fictícios com frente, planta e corte, cada peça identificada, e comparação de medidas e posições previamente esperadas. Executar `python qa_cabinet_first.py PASTA_NOVA [PDF_PUBLICO]`, criando PASTA_NOVA antes. Os exemplos não são dados de treino e não entram no aplicativo.
+
+- Completo: oito componentes (duas laterais, base, tampo, fundo, uma prateleira e duas portas) no volume 746 × 481 × 862 mm.
+- Incompleto: a prateleira tem a altura inicial, mas o limite final no eixo Z não está cotado. O reconciliador pede só a espessura; não devolve modelo sem a resposta. Com a medida confirmada, as oito peças são iguais às do controle completo.
+- O SDK oficial do SketchUp reabriu os dois SKPs e conferiu as oito posições, medidas e seis faces por componente. A editabilidade foi testada deslocando instâncias em memória e desfazendo o movimento. Cinco testes adicionais cobriram falta de cota, resposta conflitante, peças sobrepostas e identificadores/eixos inválidos.
+- A etapa funciona com cotas explícitas fornecidas ao reconciliador; o adaptador do gabarito lê apenas o formato controlado das tabelas. O caminho normal do aplicativo não montou o PDF fictício sem IA; o reconciliador ainda não foi ligado à interface.
+
+## Prancha pública inédita
+
+[CLDF, Armário Baixo AB, folha 01/08](https://www.cl.df.gov.br/documents/5665546/34138975/07%2B-%2BAnexo%2BII%2BTR.pdf/0d793c2d-ac54-14fc-0841-b786079e29dd?t=1756470626168&version=1.0#page=1). A planta dá largura e profundidade externas (800 e 525 mm); a frente e os cortes dão altura total de 740 mm; o detalhe 03 dá a profundidade/espessura da prateleira (410/18 mm) e o detalhe 02 identifica espessura do tampo (25 mm) e chanfro. São cotas-âncora, não lista de peças acabadas. Portas de correr e o tampo chanfrado não foram representados pelo reconciliador de chapas retangulares. A versão atual caiu no caminho de IA e não montou essa prancha no ensaio com IA desligada.
+
+Próxima etapa: extrair essas âncoras da planta/frente/corte com vínculo a linhas/identificador da vista, incluindo cotas em metros e chamadas escritas em milímetros, sem considerar dimensões de detalhe como dimensão do móvel. Usar um segundo PDF real de geometria retangular sem chanfro para a primeira aceitação de montagem completa. Não trocar a instalação principal por esta prova de engenharia.
