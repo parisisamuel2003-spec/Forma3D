@@ -37,3 +37,10 @@ class SectionImport(unittest.TestCase):
         im, _, _ = load_reference(os.environ["FORMA3D_QA_NONOAI"], page=9)
         self.assertFalse(any(item.get("section_review_id")
                              for item in im.info.get("forma3d_catalog_items", ())))
+
+    @unittest.skipUnless(os.environ.get("FORMA3D_QA_PORTO"), "requires public Porto Esperidião PDF")
+    def test_porto_closed_open_and_cut_are_not_silently_joined(self):
+        im, _, page_count = load_reference(os.environ["FORMA3D_QA_PORTO"], page=72)
+        self.assertGreaterEqual(page_count, 73)
+        self.assertFalse(any(item.get("section_review_id")
+                             for item in im.info.get("forma3d_catalog_items", ())))

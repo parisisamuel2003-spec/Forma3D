@@ -345,3 +345,5 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Rodada 13h: protótipo localizou o corte B.I 02 na página inteira e recuperou duas cotas sem coordenadas manuais. Foram 29 testes, incluindo controle real em que a rota se abstém. Ainda sem integração ou SKP. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
 
 - Rodada 13h30: importação da página real agora entrega as cotas do corte B.I 02 na lista de revisão da candidata. 31 testes passaram; saída sem peças e exportação não abriu diálogo no teste de lógica. Interface visual e Windows ainda não testados. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
+
+- Rodada 14h30: [Porto Esperidião, p. 73](https://transparencia.camaraportoesperidiao.mt.gov.br/fotos_licitacao/2.pdf#page=73) mostrou recuo explícito, mas frente e corte divergem na altura. Regressão permaneceu sem pareamento indevido; 32 testes passaram. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
