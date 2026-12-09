@@ -24,7 +24,8 @@ def caption_route(image, *, edited=False, extra=()):
     info=getattr(image,'info',None)
     if not isinstance(info,dict): return False
     ready=info.get('forma3d_caption_ready')
-    return bool(info.get('forma3d_catalog_items') or
+    return bool((info.get('forma3d_outline_anchors') and not edited and not extra) or
+                info.get('forma3d_catalog_items') or
                 (ready and not edited and (not extra or ready[0].get('caption_link'))) or
                 (info.get('forma3d_drawer_views_present') and not edited and not extra))
 
@@ -326,6 +327,34 @@ class App(tk.Tk):
     def show_detail_actions(self, height):
         self.details.canvas.configure(height=height)
         self.details_actions.pack(side='bottom',fill='x',before=self.details)
+
+
+    def show_outline_unit(self,report,revision):
+        from cabinet_outline_anchors import reference_entries
+        self.clear_questions()
+        self.clear_model()
+        self.show_detail_actions(125)
+        ttk.Label(self.questions_panel,text='Confirme a unidade da prancha',
+                  style='Section.TLabel').pack(anchor='w')
+        ttk.Label(self.questions_panel,text='O desenho tem cotas gerais, mas a unidade não está escrita como texto.',wraplength=345).pack(anchor='w')
+        choices=ttk.Combobox(self.questions_panel,values=['m','cm','mm'],state='readonly',width=10)
+        choices.pack(anchor='w')
+        def apply_unit():
+            if revision!=self.analysis_revision or self.busy:
+                return
+            if not choices.get():
+                return self.error('Escolha m, cm ou mm para confirmar as cotas.')
+            items=reference_entries(report,choices.get())
+            if not items:
+                return self.error('Esta unidade não é compatível com o volume cotado do armário.')
+            self.show_pdf_caption_items(items,revision)
+        ttk.Button(self.details_actions,text='Confirmar unidade',command=apply_unit,
+                   style='Accent.TButton').pack(side='left')
+        self.status.set('Largura, profundidade e altura localizadas. Confirme a unidade.')
+        compact={ev['axis']:ev['printed'] for ev in report['evidence']}
+        self.note('Cotas impressas: '+', '.join(f"{axis} {value}" for axis,value in compact.items()))
+        self.progress_finish('questions')
+
 
     def show_pdf_caption_items(self, items, revision):
         self.clear_questions()
@@ -660,6 +689,9 @@ class App(tk.Tk):
             self.reference_focus(data.get('reference_focus') if questions else None)
             previous_questions=self.ai_session.get('questions') or []
             self.ai_session=session
+            if evidence:=data.get('outline_anchors'):
+                self.show_outline_unit(evidence,revision)
+                return
             if items:=data.get('pdf_caption_items'):
                 self.show_pdf_caption_items(items,revision)
                 return
@@ -863,11 +895,11 @@ class App(tk.Tk):
             return self.error('Confirme as cotas pedidas antes de salvar o volume.')
         draft=self.visual_draft
         if not reference_box(draft):
-            return self.error('Não há volume disponível com as três cotas vindas da legenda do PDF.')
+            return self.error('Não há volume disponível com as três cotas externas confirmadas no PDF.')
         blank=draft.get('native_reference_volume')=='chapa'
         title='Salvar chapa para revisão' if blank else 'Salvar volume de referência'
         warning=('O SKP contém a chapa externa sem furos, usinagem ou montagem. Não serve para fabricação. Salvar mesmo assim?'
-                 if blank else 'O SKP terá só uma caixa com as cotas externas da legenda. Não inclui recortes, peças internas ou ferragens e não serve para fabricação. Salvar mesmo assim?')
+                 if blank else 'O SKP terá só uma caixa com as cotas externas confirmadas. Não inclui recortes, peças internas ou ferragens e não serve para fabricação. Salvar mesmo assim?')
         if not messagebox.askyesno(title, warning):
             return
         folder=filedialog.askdirectory(title='Pasta do SKP de referência')

@@ -13,6 +13,7 @@ import pdf_caption_items
 import orthographic_drawer_review
 import vector_blank
 import panel_table
+import cabinet_outline_anchors
 import drawer_view_links
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
@@ -82,6 +83,14 @@ def load_reference(path,page=0):
             if not (proof or im.info.get('forma3d_catalog_items') or im.info.get('forma3d_caption_ready')) and len(drawing_text)<=12000:
                 if blanks:=vector_blank.entries(pg) or panel_table.entries(pg,drawing_text):
                     im.info['forma3d_catalog_items']=blanks
+            if not any(im.info.get(k) for k in ('forma3d_native_panel','forma3d_catalog_items','forma3d_caption_ready','forma3d_drawer_views_present')):
+                tess=Path(os.environ.get('FORMA3D_TESSDATA') or app_root()/'tessdata')
+                if (tess/'eng.traineddata').is_file():
+                    try:
+                        if outline:=cabinet_outline_anchors.inspect(pg,tess):
+                            im.info['forma3d_outline_anchors']=outline
+                    except (OSError,ValueError,RuntimeError):
+                        pass
             # A scan without a text layer must take the same OCR path as an image.
             text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
             return im,text,len(doc)
@@ -312,6 +321,13 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                                source_tiers=session.get('cabinet_base_sources',{}))
     dimensions_entered=bool(user_dimensions or cabinet_answers)
     if im is not None and not manual_cabinet:
+        if outline:=im.info.get('forma3d_outline_anchors'):
+            if not (extra_views or dimensions_entered or instructions.strip()):
+                if entries:=cabinet_outline_anchors.reference_entries(outline):
+                    return pdf_caption_items.choose(entries)
+                if outline.get('question'):
+                    return {'unit':'mm','pieces':[],'overall_mm':[],'warnings':[],
+                            'questions':[outline['question']],'outline_anchors':outline}
         if separated:=im.info.get('forma3d_catalog_items'):
             notify('5/5 • Legendas separadas por móvel')
             return pdf_caption_items.choose(separated)
