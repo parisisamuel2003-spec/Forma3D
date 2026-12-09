@@ -221,4 +221,7 @@ def reference_entries(report,unit=None):
                              f"espessura {shelf['thickness_mm']:g} mm. Informe a largura da peça, não a largura do vão."
                              +(f" Face inferior a {z['z_mm']:g} mm da base, conferida nos cortes." if z else ''),
                       'status':'Prateleira localizada. Falta a largura da própria peça.'})
+    if report.get('sliding_panels'):
+        from cabinet_sliding_panels import entries
+        items.extend(entries(report['sliding_panels'],report.get('unit') or unit,xyz[0],xyz[1]))
     return items

@@ -16,6 +16,7 @@ import panel_table
 import cabinet_outline_anchors
 import cabinet_shelf_anchors
 import cabinet_shelf_position
+import cabinet_sliding_panels
 import drawer_view_links
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
@@ -92,7 +93,13 @@ def load_reference(path,page=0):
                         if outline:=cabinet_outline_anchors.inspect(pg,tess):
                             im.info['forma3d_outline_anchors']=outline
                             if (tess/'por.traineddata').is_file():
-                                shelf=cabinet_shelf_anchors.harvest(pg,cabinet_outline_anchors._views(pg),tess)
+                                view_regions=cabinet_outline_anchors._views(pg)
+                                try:
+                                    doors=cabinet_sliding_panels.inspect(pg,view_regions,outline,tess)
+                                    if doors: outline['sliding_panels']=doors
+                                except (OSError,ValueError,RuntimeError):
+                                    pass
+                                shelf=cabinet_shelf_anchors.harvest(pg,view_regions,tess)
                                 if shelf:
                                     outline['shelf']=shelf
                                     unit=outline.get('unit') or 'm'

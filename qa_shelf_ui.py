@@ -16,7 +16,7 @@ try:
         picker=find(u.questions_panel,ttk.Combobox)
         picker.set('m');find(u.details_actions,ttk.Button).invoke();u.update()
         menu=find(u.questions_panel,ttk.Combobox)
-        assert len(menu['values'])==2
+        assert len(menu['values'])>=2
         menu.current(1);menu.event_generate('<<ComboboxSelected>>');u.update()
         export=find(u.details_actions,ttk.Button)
         assert not u.parts and export.instate(['disabled'])
