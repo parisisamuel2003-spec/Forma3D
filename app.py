@@ -26,6 +26,7 @@ def caption_route(image, *, edited=False, extra=()):
     ready=info.get('forma3d_caption_ready')
     return bool((info.get('forma3d_outline_anchors') and not edited and not extra) or
                 info.get('forma3d_catalog_items') or
+               info.get('forma3d_coded_table') or
                 (ready and not edited and (not extra or ready[0].get('caption_link'))) or
                 (info.get('forma3d_drawer_views_present') and not edited and not extra))
 
@@ -349,6 +350,24 @@ class App(tk.Tk):
         self.details.canvas.configure(height=height)
         self.details_actions.pack(side='bottom',fill='x',before=self.details)
 
+
+    def show_coded_table_unit(self,report,revision):
+        from coded_panel_table import entries
+        self.clear_questions()
+        self.clear_model()
+        self.show_detail_actions(125)
+        ttk.Label(self.questions_panel,text='A lista de pe?as usa mil?metros?',
+                  style='Section.TLabel').pack(anchor='w')
+        self.status.set(f"{len(report['rows'])} linhas lidas. Unidade n?o indicada na lista.")
+        self.note('Confira a unidade no documento. Nenhuma chapa ? gerada antes da confirma??o.')
+        def confirm_mm():
+            if revision!=self.analysis_revision:
+                return
+            if messagebox.askyesno('Unidade da lista','Voc? confirma que as tr?s dimens?es da lista est?o em mm?'):
+                self.show_pdf_caption_items(entries(report,'mm'),revision)
+        ttk.Button(self.details_actions,text='Confirmar mil?metros',command=confirm_mm,
+                   style='Accent.TButton').pack(side='left')
+        self.progress_finish('questions')
 
     def show_outline_unit(self,report,revision):
         from cabinet_outline_anchors import reference_entries
@@ -781,6 +800,9 @@ class App(tk.Tk):
             self.reference_focus(data.get('reference_focus') if questions else None)
             previous_questions=self.ai_session.get('questions') or []
             self.ai_session=session
+            if table:=data.get('coded_table'):
+                self.show_coded_table_unit(table,revision)
+                return
             if evidence:=data.get('outline_anchors'):
                 self.show_outline_unit(evidence,revision)
                 return
@@ -1058,3 +1080,14 @@ class App(tk.Tk):
         if errors: body+='\n\nFalhas:\n'+'\n'.join(errors)
         messagebox.showinfo('Exportação',body)
 if __name__=='__main__': App().mainloop()
+
+
+
+
+
+
+
+
+
+
+

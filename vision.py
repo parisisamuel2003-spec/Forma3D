@@ -13,6 +13,7 @@ import pdf_caption_items
 import orthographic_drawer_review
 import vector_blank
 import panel_table
+import coded_panel_table
 import cabinet_outline_anchors
 import cabinet_shelf_anchors
 import cabinet_shelf_position
@@ -46,7 +47,7 @@ def unique_parts_table_page(path):
             for i in range(1, len(doc)):
                 page = doc[i]
                 text = page.get_text()
-                if len(text) <= 12000 and panel_table.extract(page, text):
+                if len(text) <= 12000 and (panel_table.extract(page, text) or coded_panel_table.inspect(page, text)):
                     if found is not None:
                         return None
                     found = i + 1
@@ -86,7 +87,12 @@ def load_reference(path,page=0):
             if not (proof or im.info.get('forma3d_catalog_items') or im.info.get('forma3d_caption_ready')) and len(drawing_text)<=12000:
                 if blanks:=vector_blank.entries(pg) or panel_table.entries(pg,drawing_text):
                     im.info['forma3d_catalog_items']=blanks
-            if not any(im.info.get(k) for k in ('forma3d_native_panel','forma3d_catalog_items','forma3d_caption_ready','forma3d_drawer_views_present')):
+                elif report:=coded_panel_table.inspect(pg,drawing_text):
+                    if items:=coded_panel_table.entries(report):
+                        im.info['forma3d_catalog_items']=items
+                    else:
+                        im.info['forma3d_coded_table']=report
+            if not any(im.info.get(k) for k in ('forma3d_native_panel','forma3d_catalog_items','forma3d_caption_ready','forma3d_drawer_views_present','forma3d_coded_table')):
                 tess=Path(os.environ.get('FORMA3D_TESSDATA') or app_root()/'tessdata')
                 if (tess/'eng.traineddata').is_file():
                     try:
@@ -347,6 +353,9 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                 if outline.get('question'):
                     return {'unit':'mm','pieces':[],'overall_mm':[],'warnings':[],
                             'questions':[outline['question']],'outline_anchors':outline}
+        if table:=im.info.get('forma3d_coded_table'):
+            return {'unit':'mm','pieces':[],'overall_mm':[],'warnings':[],
+                    'questions':['A lista usa mil?metros?'],'coded_table':table}
         if separated:=im.info.get('forma3d_catalog_items'):
             notify('5/5 • Legendas separadas por móvel')
             return pdf_caption_items.choose(separated)
@@ -822,4 +831,10 @@ Tampo em L ou U é uma peça profile em xy, sem preencher o recorte; painel incl
         if overlaps: data['warnings'].append('Possíveis interferências (caixas envolventes): '+', '.join(overlaps[:15]))
     if warning: data['warnings'].append(warning)
     return finish(data)
+
+
+
+
+
+
 
