@@ -48,6 +48,7 @@ def review_text(entry, draft, has_details=False):
         source, (width, depth, height) = box
         prefix = f'Volume externo de referência: L {width:g} × A {height:g} × P {depth:g} mm.\n\n'
         next_view = {
+            'chapa': 'As cotas da vista e do perfil definem somente o tamanho externo. Para fabricar, confira o desenho de usinagem e furação.',
             'painel': 'Para posicionar os ganchos, use uma vista frontal cotada com as posições dos ganchos.',
             'gaveteiro': 'Para separar as peças, use frente e corte lateral cotados das frentes e divisórias deste gaveteiro.',
             'estante': 'Para separar as peças, use a frente cotada com alturas das prateleiras e o corte com profundidades e espessuras.',

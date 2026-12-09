@@ -5,7 +5,7 @@ from pathlib import Path
 from engine import parse_geometry, skp
 from export_files import free_stem, write_new_file
 
-_NAMES = {'painel': 'Painel', 'gaveteiro': 'Gaveteiro', 'estante':'Estante', 'armario':'Armario'}
+_NAMES = {'painel': 'Painel', 'gaveteiro': 'Gaveteiro', 'estante':'Estante', 'armario':'Armario', 'chapa':'Chapa'}
 
 
 def reference_box(draft):
@@ -38,7 +38,7 @@ def write_reference_skp(draft, folder):
         raise ValueError('Volume de referência não confirmado.')
     source, dims = reference
     section = draft.get('reference_section')
-    segment = f'Trecho {section:02d}' if source=='armario' and type(section) is int and 1<=section<=8 else ''
+    segment = f'Trecho {section:02d}' if source in ('armario','chapa') and type(section) is int and 1<=section<=8 else ''
     scope=draft.get('reference_scope')
     if source=='estante' and scope in ('unidade','conjunto'):
         segment=scope.title()

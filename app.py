@@ -432,7 +432,9 @@ class App(tk.Tk):
             entry=items[index]
             detail=verified_details.get(index)
             draft=detail['visual_draft'] if detail else verified.get(index,entry['draft'])
-            export_ref.configure(text='Salvar peças para revisão (.skp)' if detail else 'Salvar volume de referência (.skp)')
+            blank=(draft or {}).get('native_reference_volume')=='chapa'
+            export_ref.configure(text='Salvar peças para revisão (.skp)' if detail else
+                                 'Salvar chapa para revisão (.skp)' if blank else 'Salvar volume de referência (.skp)')
             export_ref.state(['!disabled' if detail or reference_box(draft) else 'disabled'])
             axis_btn.state(['!disabled' if entry.get('axis_order_mm') else 'disabled'])
             attach_btn.state(['!disabled' if entry.get('linked_caption') else 'disabled'])
@@ -595,7 +597,7 @@ class App(tk.Tk):
                 return self.error('Para a prévia de armário, informe largura, altura e profundidade total.')
         elif (not caption and (self.cabinet_inputs or self.answers or self.ai_session.get('questions'))
               and not (new_values or reply or user_dimensions)
-              and not (self.ai_session.get('drawer_view_review') and (self.extra_views or instructions))):
+              and not (self.ai_session.get('drawer_view_review') is True and (self.extra_views or instructions))):
             return self.error('Preencha ao menos uma resposta ou cota antes de continuar. A análise anterior foi preservada.')
         setup=not(caption or manual or self.cabinet_inputs or self.ai_session.get('part_sources')) and needs_setup()
         if setup and not messagebox.askyesno('Preparação inicial','O Forma3D precisa baixar o motor e o modelo de IA uma única vez (vários GB). Reserve espaço livre e mantenha a internet ligada. Depois disso, a análise funciona offline e as referências ficam neste computador. Iniciar preparação?'): return
@@ -856,8 +858,11 @@ class App(tk.Tk):
         draft=self.visual_draft
         if not reference_box(draft):
             return self.error('Não há volume disponível com as três cotas vindas da legenda do PDF.')
-        if not messagebox.askyesno('Salvar volume de referência',
-            'O SKP terá só uma caixa com as cotas externas da legenda. Não inclui recortes, peças internas ou ferragens e não serve para fabricação. Salvar mesmo assim?'):
+        blank=draft.get('native_reference_volume')=='chapa'
+        title='Salvar chapa para revisão' if blank else 'Salvar volume de referência'
+        warning=('O SKP contém a chapa externa sem furos, usinagem ou montagem. Não serve para fabricação. Salvar mesmo assim?'
+                 if blank else 'O SKP terá só uma caixa com as cotas externas da legenda. Não inclui recortes, peças internas ou ferragens e não serve para fabricação. Salvar mesmo assim?')
+        if not messagebox.askyesno(title, warning):
             return
         folder=filedialog.askdirectory(title='Pasta do SKP de referência')
         if not folder: return
