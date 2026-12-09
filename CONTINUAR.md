@@ -1,5 +1,7 @@
 # Forma3D: como retomar
 
+**Plano de lançamento e primeiro teste:** [ROTEIRO_FORMA3D.md](ROTEIRO_FORMA3D.md).
+
 Última conferência: 07/12/2026. Este arquivo é o ponto de retomada do projeto. Não depende de uma conversa anterior.
 
 ## O aplicativo e seu intuito
