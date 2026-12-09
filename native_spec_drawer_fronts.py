@@ -5,6 +5,7 @@ from math import hypot
 import re
 
 import fitz
+import native_drawer_nominal_z
 from labelled_dimensions import normalized
 from native_drawer_height_chains import _labels
 
@@ -70,6 +71,8 @@ def _spec(page):
 
 
 def _details(page):
+    if page.rotation:
+        return []
     rows=_labels(page)
     anchors=[]
     for t,box,(dx,dy) in rows:
@@ -165,6 +168,8 @@ def _linked_details(page, notes):
 
 
 def _outside_front(page):
+    if page.rotation:
+        return None
     heads=[(word,b) for word,b,(dx,_) in _labels(page) if dx>.98 and
            normalized(word) in ('vista frontal','vista frontal - interna','vista interna')]
     front=[b for title,b in heads if normalized(title)=='vista frontal']
@@ -182,7 +187,7 @@ def _outside_front(page):
                      a.x0+.85*pitch,a.y0-2.)&page.rect
 
 
-def _front_height_matches(page, frame, expected):
+def _front_height_chain(page, frame, expected):
     spines={}
     for raw,box,(a,b,span,u,v) in _rails(page):
         if abs(u)>.025 or box not in frame or fitz.Point(a) not in frame or fitz.Point(b) not in frame:
@@ -192,7 +197,7 @@ def _front_height_matches(page, frame, expected):
         spines.setdefault(x,[]).append((lo,hi,raw))
     count=sum(expected.values())
     matches=[]
-    for seq in spines.values():
+    for x,seq in spines.items():
         seq=sorted(seq)
         for i in range(len(seq)-count+1):
             chain=seq[i:i+count]
@@ -200,8 +205,11 @@ def _front_height_matches(page, frame, expected):
                 continue
             if sum(b-a for a,b,_ in chain)<frame.height*.30:
                 continue
-            matches.append(Counter(Decimal(val.replace(',','.')) for _,_,val in chain))
-    return matches==[expected]
+            group=Counter(Decimal(val.replace(',','.')) for _,_,val in chain)
+            matches.append((group,x,chain))
+    if len(matches)==1 and matches[0][0]==expected:
+        return matches[0][1:]
+    return None
 
 
 def _code(page):
@@ -260,10 +268,26 @@ def extract(page):
     expected=Counter()
     for (_w,h,_t),qty in proof.items():
         expected[h/factor]+=qty
-    if not _front_height_matches(*outside[0],expected):
+    front_page,frame=outside[0]
+    chain=_front_height_chain(front_page,frame,expected)
+    if not chain:
         return []
-    return [{'dims_mm':tuple(float(x) for x in xyz),'quantity':qty,'focus':focus}
-            for xyz,qty in sorted(proof.items())]
+    nominal=None
+    if len({xyz[1] for xyz in proof})==len(proof):
+        try:
+            nominal=native_drawer_nominal_z.read(front_page,frame,_rails(front_page),
+                _figure_labels(front_page),chain,factor)
+        except (ValueError,RuntimeError,TypeError):
+            pass  # A supplemental elevation proof cannot invalidate checked blanks.
+    output=[]
+    for xyz,qty in sorted(proof.items()):
+        dims_mm=tuple(float(x) for x in xyz)
+        row={'dims_mm':dims_mm,'quantity':qty,'focus':focus}
+        if nominal and len(positions:=nominal['by_height'].get(dims_mm[1],()))==qty:
+            row['nominal_z_mm']=positions
+            row['body_height_mm']=nominal['body_mm']
+        output.append(row)
+    return output
 
 
 def diagnostic(page):
@@ -291,12 +315,19 @@ def entries(rows):
         model={'unit':'mm','overall_mm':axes,'questions':[],'warnings':[],
                'pieces':[{'name':f'Frente bruta {i} para revisao','shape':'box',
                           'origin_mm':[0,0,0],'size_mm':axes}]}
+        suffix=' A posi\xe7\xe3o vertical n\xe3o p\xf4de ser confirmada pela cadeia de cotas.'
+        if 'nominal_z_mm' in row:
+            zz=' / '.join(f'{n:g}' for n in row['nominal_z_mm'])
+            body=row['body_height_mm']
+            suffix=(f' Cotas verticais nominais da face inferior: {zz} mm acima da base do corpo '
+                    f'({body:g} mm de altura, sem os rod\xedzios), lidas na vista frontal. '
+                    'O SKP avulso n\xe3o usa essas cotas de posi\xe7\xe3o. X e Y n\xe3o foram confirmados.')
         result.append({'label':f'Frente bruta {i} ({w:g} x {h:g} x {t:g} mm)',
                        'focus':row['focus'],'draft':{'kind':'partial','native_reference_volume':'chapa',
                                                      'reference_section':i,'model':model},
                        'status':'Dimens\u00f5es da chapa conferidas na especifica\u00e7\u00e3o, no detalhe e na vista frontal.',
                        'note':f'Quantidade no documento: {qty}. Espessura {t:g} mm. '
                               'Salva uma chapa bruta para revis\u00e3o, sem fura\u00e7\u00e3o, '
-                              'usinagem, perfil, puxador ou posi\u00e7\u00e3o no m\u00f3vel.'})
+                              'usinagem, perfil, puxador ou posi\u00e7\u00e3o no m\u00f3vel.'+suffix})
     return result
 

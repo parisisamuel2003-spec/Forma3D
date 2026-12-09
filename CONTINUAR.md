@@ -333,3 +333,5 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Rodada 9h30: nesse primeiro caso CIN23019, cruzamos ficha, detalhe e vista para identificar dois tamanhos de frentes, três unidades. Só chapas avulsas para revisão; montagem e recuos não comprovados. Ver [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
 
 - No Dell, atalho **Abrir Forma3D - PDF novo**, na pasta **Forma3D - Teste com seu PDF**, aponta para a candidata CIN (SHA-256 `9E6E73E6FD03FF41FF87E6EDF838032467D326F1307787888C897770035163FC`). A mesma pasta tem **Exemplo publico - Gaveteiro CIN23019.pdf**. O executável abriu responsivo após copiar; pacote AZ anterior e 0.6.15 foram preservados. Próximo: provar origem e posições por cotas, considerar montagem parcial explícita sem deduzir o que falta.
+
+- Rodada 10h: candidata de revisão lê as alturas nominais das frentes só quando a cadeia externa liga a base e o topo confirmados. A posição lateral e o recuo continuam sem confirmação; sem exportar montagem. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
