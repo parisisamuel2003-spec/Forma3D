@@ -339,3 +339,5 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Rodada 11h30: pareamento conservador por código da frente/corte B.I 02 em Aripuanã. Protótipo isolado, oito testes passaram; próximo passo é vincular as linhas de chamada. Sem novo SKP nem mudança no Dell. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
 
 - Rodada 12h: protótipo encontrou as duas cotas horizontais impressas (3 e 7) no recorte verificado do corte B.I 02 em Aripuanã; 15 testes passaram. Ainda não classifica automaticamente os planos nem exporta. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
+
+- Rodada 12h30: dois rótulos horizontais do corte B.I 02 foram vinculados aos três contornos, com frente compartilhada; 23 testes passaram. A região ainda é conferida manualmente e a semântica é manual. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
