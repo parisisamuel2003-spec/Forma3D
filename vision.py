@@ -20,6 +20,7 @@ import cabinet_shelf_anchors
 import cabinet_shelf_position
 import cabinet_sliding_panels
 import gav_vector_fronts
+import native_drawer_height_chains
 import drawer_view_links
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
@@ -110,6 +111,12 @@ def load_reference(path,page=0):
                     try:
                         if fronts:=gav_vector_fronts.inspect(pg,tess):
                             im.info['forma3d_catalog_items']=gav_vector_fronts.entries(fronts)
+                    except (OSError,ValueError,RuntimeError):
+                        pass
+                if not im.info.get('forma3d_catalog_items'):
+                    try:
+                        if chains:=native_drawer_height_chains.extract(pg):
+                            im.info['forma3d_catalog_items']=native_drawer_height_chains.entries(chains)
                     except (OSError,ValueError,RuntimeError):
                         pass
             if not any(im.info.get(k) for k in ('forma3d_native_panel','forma3d_catalog_items','forma3d_caption_ready','forma3d_drawer_views_present','forma3d_coded_table')):

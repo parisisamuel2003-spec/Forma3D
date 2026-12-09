@@ -612,7 +612,7 @@ class App(tk.Tk):
                     self.note(f'Esquerda: {ox:g} mm e frente: {oy:g} mm informados por você. Altura da face inferior: {oz:g} mm conferidos nos cortes. Não usar para fabricação.')
             else:
                 self.clear_model()
-                self.status.set('Prévia ainda não disponível para este móvel.')
+                self.status.set(entry.get('status') if entry.get('diagnostic') else 'Prévia ainda não disponível para este móvel.')
                 self.note(entry.get('note') or 'Importe uma página ou imagem cotada só deste móvel.')
         menu.bind('<<ComboboxSelected>>',selected)
         self.ai_btn.configure(text='Listar móveis')

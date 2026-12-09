@@ -47,6 +47,8 @@ def page_summary(items):
 def review_text(entry, draft, has_details=False):
     from reference_skp import reference_box
     box = reference_box(draft)
+    if entry.get('diagnostic'):
+        return entry['note']
     if has_details:
         return ('Já há peças cotadas separadas para revisão. O arquivo não é o móvel completo.\n\n'
                 + NEXT)

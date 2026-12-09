@@ -327,3 +327,5 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Na prancha CLDF GAV, o leitor já reconhece as três alturas e a espessura das frentes. Não atribui largura, posição ou recuo. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
 
 - Rodada 8h30: manual AZ-2020 validado (12 linhas, dois SKPs de chapa). Próxima fonte gráfica: gaveteiro CREA-PR p.17, cujo teste separa cadeias da frente e do corte. Ver [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
+
+- Rodada 9h: a candidata passou a separar oito cotas impressas das vistas frontal e de corte do gaveteiro CREA-PR p.17. É uma leitura para revisão, sem conversão de unidade nem SKP; o próximo caso com medidas das chapas declaradas é CIN23019. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
