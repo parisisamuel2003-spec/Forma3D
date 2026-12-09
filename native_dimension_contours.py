@@ -34,13 +34,13 @@ def _side(x, ordinate, marks, guides, edges):
     return next(iter(possible)) if len(possible) == 1 else None
 
 
-def attach(page, scope, dimensions):
+def attach(page, scope, dimensions, *, paths=None):
     if (not dimensions or len(dimensions) > 80 or page.rotation
             or scope.is_empty or not page.rect.contains(scope)):
         return []
 
     marks, guides, edges = [], [], []
-    for path in page.get_drawings():
+    for path in page.get_drawings() if paths is None else paths:
         box = path["rect"]
         ink = path.get("color")
         if (_ink(ink) and scope.contains(box) and .4 < box.width <= 4

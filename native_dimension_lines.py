@@ -42,7 +42,7 @@ def _captions(page, scope):
                     yield label, box
 
 
-def extract(page, scope):
+def extract(page, scope, *, paths=None):
     """Return unambiguous lines inside an independently verified view crop."""
     if page.rotation or not page.rect.contains(scope) or scope.is_empty:
         return []
@@ -50,7 +50,7 @@ def extract(page, scope):
     if not captions:
         return []
     dots, lines, guides = defaultdict(set), defaultdict(set), defaultdict(set)
-    for path in page.get_drawings():
+    for path in page.get_drawings() if paths is None else paths:
         box = path["rect"]
         if not scope.contains(box):
             continue

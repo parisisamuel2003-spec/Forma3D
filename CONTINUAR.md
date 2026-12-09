@@ -341,3 +341,5 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Rodada 12h: protótipo encontrou as duas cotas horizontais impressas (3 e 7) no recorte verificado do corte B.I 02 em Aripuanã; 15 testes passaram. Ainda não classifica automaticamente os planos nem exporta. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
 
 - Rodada 12h30: dois rótulos horizontais do corte B.I 02 foram vinculados aos três contornos, com frente compartilhada; 23 testes passaram. A região ainda é conferida manualmente e a semântica é manual. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
+
+- Rodada 13h: protótipo localizou o corte B.I 02 na página inteira e recuperou duas cotas sem coordenadas manuais. Foram 29 testes, incluindo controle real em que a rota se abstém. Ainda sem integração ou SKP. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
