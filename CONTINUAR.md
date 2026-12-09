@@ -355,3 +355,5 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Rodada 16h: as duas colunas de cota nas pp. 76–77 de [Gramado](https://gramadotur.rs.gov.br/wp-content/uploads/2022/02/Anexo-08-%E2%80%93-Plantas-Baixas-%E2%80%93-Loja-F%C3%ADsica.pdf#page=76) foram localizadas e lidas sem caixa manual. 51 testes passaram; candidatos só para revisão, ainda sem atribuição formal à vista e sem exportação. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
 
 - Rodada 16h30: em [Rio Novo, p. 14](https://www.camararionovo.mg.gov.br/licitacoes/projeto_executivo.pdf#page=14), leitor associou a altura impressa 1.97 ao contorno externo do armário na página inteira. 55 testes passaram; sem outras dimensões ou SKP. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
+
+- Rodada 17h: na página 14 de Rio Novo, leitura confirmou 1.74 e 0.50 no mesmo contorno da planta, além de 1.97 no contorno da Vista 1. 56 testes passaram; pareamento entre vistas ainda conferido manualmente, sem modelo novo. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
