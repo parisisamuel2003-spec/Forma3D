@@ -109,3 +109,23 @@ def read_envelope(page):
                     "size_mm": tuple(int(x) for x in measures), "printed": labels,
                     "plan_contour": w["contour"], "view_contour": h["contour"]})
     return out if len(out) == 1 else []
+
+
+def entries(page):
+    """Adapt verified dimensions to the existing nontechnical preview/export."""
+    items = []
+    for report in read_envelope(page):
+        size = list(report["size_mm"])
+        w, d, h = size
+        label = f"Detalhe {report['detail']} - volume de referência"
+        width, height = page.rect.width, page.rect.height
+        focus = [v/axis for v,axis in zip(report["view_contour"], (width,height)*2)]
+        items.append({"label": label, "focus": focus,
+                      "status": "Volume externo conferido na planta e na vista",
+                      "note": f"Cotas gerais: {w} × {d} × {h} mm (L × P × A). "
+                              "Só o volume externo, sem peças internas ou ferragens. Não serve para fabricação.",
+                      "draft": {"kind": "partial", "native_reference_volume": "volume",
+                                "model": {"unit": "mm", "overall_mm": size, "questions": [], "warnings": [],
+                                          "pieces": [{"name": label, "shape": "box", "origin_mm": [0,0,0],
+                                                      "size_mm": size}]}}})
+    return items

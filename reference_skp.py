@@ -5,7 +5,7 @@ from pathlib import Path
 from engine import parse_geometry, skp
 from export_files import free_stem, write_new_file
 
-_NAMES = {'painel': 'Painel', 'gaveteiro': 'Gaveteiro', 'estante':'Estante', 'armario':'Armario', 'chapa':'Chapa'}
+_NAMES = {'painel': 'Painel', 'gaveteiro': 'Gaveteiro', 'estante':'Estante', 'armario':'Armario', 'chapa':'Chapa', 'volume':'Volume'}
 
 
 def reference_box(draft):
