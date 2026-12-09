@@ -26,6 +26,32 @@ from part_recovery import plan_l, catalog_parts, data_for, mirage_shelving, aten
 FIELDS={'tipo':{'type':'string','enum':TYPES+['nao_suportado']}, **{k:{'type':['number','null']} for k in ('largura','altura','profundidade','espessura')}, **{k:{'type':['integer','null']} for k in ('prateleiras','colunas','gavetas','portas')}, 'fundo':{'type':['boolean','null']}, 'material':{'type':['string','null']}, 'observacoes':{'type':'string'}}
 SCHEMA={'type':'object','properties':FIELDS,'required':list(FIELDS),'additionalProperties':False}
 
+
+
+def unique_parts_table_page(path):
+    """Return a 1-based page only if one later page has a verified parts list."""
+    if Path(path).suffix.lower() != '.pdf':
+        return None
+    import fitz
+    try:
+        with fitz.open(path) as doc:
+            # Bound work at import; long documents still use the page selector.
+            if not 2 <= len(doc) <= 16 or doc.needs_pass:
+                return None
+            found = None
+            for i in range(1, len(doc)):
+                page = doc[i]
+                text = page.get_text()
+                if len(text) <= 12000 and panel_table.extract(page, text):
+                    if found is not None:
+                        return None
+                    found = i + 1
+            return found
+    except (OSError, ValueError, RuntimeError):
+        # An optional page search cannot prevent normal import or page browsing.
+        return None
+
+
 def load_reference(path,page=0):
     if Path(path).suffix.lower()=='.pdf':
         import fitz

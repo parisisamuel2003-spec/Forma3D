@@ -5,7 +5,7 @@ from pathlib import Path
 from dataclasses import asdict
 from PIL import ImageTk
 from engine import Spec, TYPES, build, skp, dxf, stl, cutlist, parse_geometry, geometry_json
-from vision import load_reference, analyze
+from vision import load_reference, analyze, unique_parts_table_page
 from cabinet import FIELDS as CABINET_FIELDS, input_fields, collect_replies
 from runtime import needs_setup
 from drawing import shapes,fit,pdf
@@ -262,7 +262,13 @@ class App(tk.Tk):
             if self.reference_options.winfo_manager(): self.toggle_reference_options()
             if self.manual_panel.winfo_manager(): self.toggle_manual()
             self.path=f; self.page.set('1'); self.refresh_reference()
-            if self.im is not None and self.auto_generate.get() and (caption_route(self.im) or not needs_setup()): self.run_ai()
+            if self.im is not None and self.auto_generate.get():
+                if Path(f).suffix.lower()=='.pdf' and not (caption_route(self.im) or getattr(self.im,'info',{}).get('forma3d_native_panel')):
+                    inferred_page=unique_parts_table_page(f)
+                    if inferred_page:
+                        self.page.set(str(inferred_page))
+                        self.refresh_reference()
+                if self.im is not None and (caption_route(self.im) or not needs_setup()): self.run_ai()
     def add_views(self):
         if self.busy: return self.error('Aguarde a análise atual antes de adicionar outras vistas.')
         if self.im is None: return self.error('Selecione a vista principal primeiro.')
