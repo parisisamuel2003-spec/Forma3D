@@ -323,3 +323,5 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Teste mais recente: manual Esmeralda (31 linhas, a unidade precisa ser confirmada); veja a seção dedicada em [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
 
 - Último avanço: [junção das vistas dentro do PDF](VALIDACAO_ARMARIO.md), validada em controles sintéticos. A próxima referência real é a prancha GAV da CLDF, página 3.
+
+- Na prancha CLDF GAV, o leitor já reconhece as três alturas e a espessura das frentes. Não atribui largura, posição ou recuo. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).

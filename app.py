@@ -518,6 +518,26 @@ class App(tk.Tk):
             place_btn=ttk.Button(self.questions_panel,text='Informar posição em planta',
                                  command=confirm_shelf_offsets,state='disabled')
             place_btn.pack(anchor='w',pady=(4,0))
+        front_btn=None
+        def confirm_front_width():
+            from gav_vector_fronts import panel
+            index=menu.current()
+            if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
+            entry=items[index]
+            if not entry.get('drawer_front'):return
+            answer=simpledialog.askstring('Largura da frente',
+                'Informe a largura em mm da pr\xf3pria frente da gaveta, n\xe3o a largura geral do m\xf3vel.',parent=self)
+            if answer is None or revision!=self.analysis_revision or menu.current()!=index:return
+            draft=panel(entry['drawer_front'],answer)
+            if not draft:return self.error('Informe uma largura v\xe1lida em mil\xedmetros.')
+            verified[index]=draft
+            width=reference_box(draft)[1][0]
+            messages[index]=entry['note'].split(' Informe')[0]+f' Largura informada por voc\xea: {width:g} mm. Chapa avulsa de revis\xe3o; n\xe3o serve para fabrica\xe7\xe3o.'
+            selected(None)
+        if any(entry.get('drawer_front') for entry in items):
+            front_btn=ttk.Button(self.questions_panel,text='Informar largura da frente',
+                                command=confirm_front_width,state='disabled')
+            front_btn.pack(anchor='w',pady=(4,0))
         def attach_drawer():
             index=menu.current()
             if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
@@ -575,6 +595,7 @@ class App(tk.Tk):
             export_ref.state(['!disabled' if index in positions or detail or reference_box(draft) else 'disabled'])
             axis_btn.state(['!disabled' if entry.get('axis_order_mm') else 'disabled'])
             attach_btn.state(['!disabled' if entry.get('linked_caption') else 'disabled'])
+            if front_btn: front_btn.state(['!disabled' if entry.get('drawer_front') else 'disabled'])
             if shelf_btn: shelf_btn.state(['!disabled' if entry.get('shelf') else 'disabled'])
             if place_btn: place_btn.state(['!disabled' if index in verified and entry.get('shelf',{}).get('checked_height_mm') else 'disabled'])
             review_btn.state(['!disabled'])
