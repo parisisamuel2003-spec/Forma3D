@@ -428,7 +428,12 @@ class App(tk.Tk):
             candidate=build(entry['shelf'],answer,*entry['cabinet_extents'])
             if not candidate:return self.error('Informe uma largura válida menor que a largura do armário.')
             verified[index]=candidate
-            messages[index]='A largura foi informada por você; profundidade e espessura vieram do detalhe. A posição da peça no móvel não foi definida.'
+            height=entry['shelf'].get('checked_height_mm')
+            messages[index]='A largura foi informada por você; profundidade e espessura vieram do detalhe. '
+            if height is not None:
+                messages[index]+=f'Altura da face inferior: {height:g} mm acima da base. O SKP ainda é avulso; posição em planta não confirmada.'
+            else:
+                messages[index]+='A posição no móvel não foi definida.'
             selected(None)
         shelf_btn=None
         if any(entry.get('shelf') for entry in items):

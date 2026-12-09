@@ -15,6 +15,7 @@ import vector_blank
 import panel_table
 import cabinet_outline_anchors
 import cabinet_shelf_anchors
+import cabinet_shelf_position
 import drawer_view_links
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
@@ -92,7 +93,14 @@ def load_reference(path,page=0):
                             im.info['forma3d_outline_anchors']=outline
                             if (tess/'por.traineddata').is_file():
                                 shelf=cabinet_shelf_anchors.harvest(pg,cabinet_outline_anchors._views(pg),tess)
-                                if shelf: outline['shelf']=shelf
+                                if shelf:
+                                    outline['shelf']=shelf
+                                    unit=outline.get('unit') or 'm'
+                                    height_token=next((r['printed'] for r in outline['evidence'] if r['axis']=='altura'),None)
+                                    if unit=='m' and height_token:
+                                        result=cabinet_shelf_position.read_position(pg,cabinet_outline_anchors._views(pg),
+                                            shelf,float(height_token)*1000,tess,unit)
+                                        if result: shelf['vertical_position']=result
                     except (OSError,ValueError,RuntimeError):
                         pass
             # A scan without a text layer must take the same OCR path as an image.

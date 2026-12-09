@@ -188,7 +188,7 @@ def inspect(page,tessdata,*,confirmed_unit=None):
     mm={key:float(Decimal(t)*FACTOR[unit]) for key,_,t,_,_ in records}
     if not all(80<=x<=10000 for x in mm.values()):
         return None
-    return {'mm':mm,'evidence':evidence,'unread_views':unread,'question':None}
+    return {'mm':mm,'evidence':evidence,'unread_views':unread,'unit':unit,'question':None}
 
 
 def reference_entries(report,unit=None):
@@ -210,9 +210,15 @@ def reference_entries(report,unit=None):
              'note':f'Cotas gerais: {xyz[0]:g} × {xyz[1]:g} × {xyz[2]:g} mm (L × A × P). '
                     'Somente o volume externo; peças, portas, chanfro e ferragens não foram modelados.'}]
     if (shelf:=report.get('shelf')) and shelf['depth_mm']<xyz[2]:
+        z=shelf.get('vertical_position') if (report.get('unit') or unit)=='m' else None
+        if z:
+            shelf={**shelf,'checked_height_mm':z['z_mm']}
+        else:
+            shelf={k:v for k,v in shelf.items() if k!='vertical_position'}
         items.append({'label':'Prateleira removível - falta largura','focus':shelf['focus'],
                       'draft':None,'shelf':shelf,'cabinet_extents':(xyz[2],xyz[0]),
                       'note':f"Detalhe {shelf['detail']}: profundidade {shelf['depth_mm']:g} mm, "
-                             f"espessura {shelf['thickness_mm']:g} mm. Informe a largura da peça, não a largura do vão.",
+                             f"espessura {shelf['thickness_mm']:g} mm. Informe a largura da peça, não a largura do vão."
+                             +(f" Face inferior a {z['z_mm']:g} mm da base, conferida nos cortes." if z else ''),
                       'status':'Prateleira localizada. Falta a largura da própria peça.'})
     return items

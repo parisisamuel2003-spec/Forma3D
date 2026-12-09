@@ -20,6 +20,7 @@ try:
         menu.current(1);menu.event_generate('<<ComboboxSelected>>');u.update()
         export=find(u.details_actions,ttk.Button)
         assert not u.parts and export.instate(['disabled'])
+        assert '380 mm' in u.notes.get('1.0','end')
         assert u.ref.find_withtag('cota_foco')
         width=find(u.questions_panel,ttk.Button,lambda w:'Informar largura' in w.cget('text'))
         with patch('app.simpledialog.askstring',side_effect=['', '800 mm','744 mm']):
@@ -32,6 +33,8 @@ try:
             width.invoke();u.update()
         assert [tuple(p.size) for p in u.parts]==[(744,410,18)]
         assert reference_box(u.visual_draft)==('chapa',(744,410,18))
+        assert '380 mm' in u.notes.get('1.0','end')
+        assert u.parts[0].xyz==(0,0,0)
         u.export()
         err.assert_called_once()
         err.reset_mock()
