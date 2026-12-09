@@ -351,3 +351,5 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Rodada 15h: em [Gramado, pp. 76–77](https://gramadotur.rs.gov.br/wp-content/uploads/2022/02/Anexo-08-%E2%80%93-Plantas-Baixas-%E2%80%93-Loja-F%C3%ADsica.pdf#page=76), protótipo agrupou frente e cortes AA/BB/CC por legenda, cada folha em separado, apesar da rotação. Cotas e geometria ainda não importadas por esse protótipo. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
 
 - Rodada 15h30: leitor de cotas verticais confirmou 235/235 na p. 76 e 225/225 na p. 77 de Gramado, após selecionar manualmente as colunas. 45 testes passaram; não gera 3D. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
+
+- Rodada 16h: as duas colunas de cota nas pp. 76–77 de [Gramado](https://gramadotur.rs.gov.br/wp-content/uploads/2022/02/Anexo-08-%E2%80%93-Plantas-Baixas-%E2%80%93-Loja-F%C3%ADsica.pdf#page=76) foram localizadas e lidas sem caixa manual. 51 testes passaram; candidatos só para revisão, ainda sem atribuição formal à vista e sem exportação. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).

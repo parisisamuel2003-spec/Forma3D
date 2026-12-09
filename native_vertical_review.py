@@ -64,10 +64,10 @@ def _ocr(page, region, zoom, psm):
         return None
 
 
-def read(page, band, *, paths=None):
-    """Require one solid line with two tick/cross ends and concordant OCR."""
-    if band.is_empty or not page.rect.contains(band) or band.width > 14:
-        return None
+def find_axes(page, band, *, paths=None):
+    """Find actual tick-ended, solid axes; these are not part dimensions."""
+    if band.is_empty or not page.rect.contains(band):
+        return ()
     strokes = list(_strokes(page, band, paths))
     axes = set()
     for a,b in strokes:
@@ -78,16 +78,28 @@ def read(page, band, *, paths=None):
         if band.x0 <= x <= band.x1 and band.y0 <= y0 and y1 <= band.y1 and y1-y0 >= 90:
             if _has_end(x, y0, strokes) and _has_end(x, y1, strokes):
                 axes.add(tuple(round(v, 2) for v in (x,y0,y1)))
-    if len(axes) != 1:
-        return None
-    x,y0,y1 = next(iter(axes))
+    return tuple(sorted(axes))
+
+
+def read_axis(page, axis, *, scope=None):
+    """OCR a prequalified axis. This gives text for review only."""
+    x, y0, y1 = axis
     center = (y0+y1)/2
     half = min(24, (y1-y0)*.10)
     region = fitz.Rect(x-10, center-half, x-1, center+half)
-    if not page.rect.contains(region):
+    if not page.rect.contains(region) or (scope is not None and not scope.contains(region)):
         return None
     labels = [_ocr(page, region, zoom, psm) for zoom,psm in ((5,7),(7,7),(7,8))]
     label = labels[0]
     if label and re.fullmatch(r"[1-9]\d{0,3}(?:[,\.]\d{1,3})?", label) and all(s == label for s in labels):
         return Evidence(label, x, y0, y1)
     return None
+
+
+
+def read(page, band, *, paths=None):
+    """Require one solid line with two tick/cross ends and concordant OCR."""
+    if band.width > 14:
+        return None
+    axes = find_axes(page, band, paths=paths)
+    return read_axis(page, axes[0]) if len(axes) == 1 else None
