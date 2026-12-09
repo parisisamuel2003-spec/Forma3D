@@ -22,6 +22,7 @@ import cabinet_sliding_panels
 import gav_vector_fronts
 import native_drawer_height_chains
 import native_spec_drawer_fronts
+import native_section_review
 import drawer_view_links
 from geometry_evidence import identify as identify_footprint, check_footprint, single_l_slab
 from multiview import fuse
@@ -148,6 +149,16 @@ def load_reference(path,page=0):
                                         if result: shelf['vertical_position']=result
                     except (OSError,ValueError,RuntimeError):
                         pass
+            # Existing geometry, caption and outline routes retain priority.
+            if ('corte transversal' in drawing_text.casefold() and len(drawing_text) <= 12000
+                    and not any(im.info.get(k) for k in (
+                        'forma3d_native_panel','forma3d_catalog_items','forma3d_caption_ready',
+                        'forma3d_drawer_views_present','forma3d_coded_table','forma3d_outline_anchors'))):
+                try:
+                    if items := native_section_review.entries(pg):
+                        im.info['forma3d_catalog_items'] = items
+                except (OSError, ValueError, RuntimeError):
+                    pass
             # A scan without a text layer must take the same OCR path as an image.
             text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
             return im,text,len(doc)

@@ -79,3 +79,29 @@ def review(page):
         if readings:
             output.append({"code": code, "scope": tuple(scope), "readings": readings})
     return output
+
+
+def entries(page):
+    """Build only non-exportable evidence cards for the existing PDF list."""
+    result = []
+    for item in review(page):
+        lines = item["readings"]
+        x0, y0, x1, y1 = item["scope"]
+        focus = fitz.Rect(
+            max(x0, min(line.dimension.left for line in lines) - 20),
+            max(y0, min(line.dimension.ordinate for line in lines) - 14),
+            min(x1, max(line.dimension.right for line in lines) + 20),
+            min(y1, max(line.dimension.ordinate for line in lines) + 14),
+        )
+        bounds = tuple(a / b for a, b in zip(focus, (page.rect.width, page.rect.height) * 2))
+        printed = " / ".join(line.dimension.printed for line in lines)
+        result.append({
+            "label": item["code"] + " • corte (cotas para revisão)",
+            "focus": bounds,
+            "draft": None,
+            "diagnostic": True,
+            "section_review_id": item["code"],
+            "status": "Cotas do corte identificadas. Nenhum modelo disponível.",
+            "note": f"Cotas horizontais impressas no corte: {printed}. Unidade e peças não confirmadas; nenhuma exportação foi liberada.",
+        })
+    return result
