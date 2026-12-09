@@ -8,7 +8,8 @@ def near(a,b,tol=1.0):
 
 
 def extract(page):
-    if page.rotation or page.get_images() or not re.search(r'medidas em milimetros|cotas em (?:mm|milimetros)',normalized(page.get_text())):
+    # PyMuPDF gives drawing and text coordinates before page metadata rotation.
+    if page.get_images() or not re.search(r'medidas em milimetros|cotas em (?:mm|milimetros)',normalized(page.get_text())):
         return []
     labels=[]; numbers=[]
     for block in page.get_text('dict',flags=0)['blocks']:
@@ -87,7 +88,7 @@ def extract(page):
         fs=boxes(*face[0]); ps=boxes(*prof[0],profile=True)
         if len(fs)!=1 or len(ps)!=1: return []
         r,q=fs[0],ps[0]
-        if not (r[2]+10<q[0] and near(r[1],q[1],2) and near(r[3],q[3],2)):
+        if not ((r[2]+10<q[0] or q[2]+10<r[0]) and near(r[1],q[1],2) and near(r[3],q[3],2)):
             return []
         dims=(dimension(r,0),dimension(r,1),dimension(q,0,True))
         if not all(dims) or not 3<=dims[2]<=80 or min(dims[:2])<2*dims[2]:

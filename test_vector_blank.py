@@ -36,3 +36,34 @@ class VectorBlankTests(unittest.TestCase):
     def test_conflicting_full_width_rejected(self):
         self.assertEqual(extract(self.sheet(extra=True)), [])
 
+    def test_pdf_metadata_rotation_keeps_the_cotas(self):
+        p = self.sheet()
+        for angle in (90, 180, 270):
+            with self.subTest(angle=angle):
+                p.set_rotation(angle)
+                self.assertEqual(extract(p), [('peca superior', (400, 300, 20))])
+
+    def test_rotation_never_resolves_conflicting_cotas(self):
+        p = self.sheet(extra=True)
+        p.set_rotation(90)
+        self.assertEqual(extract(p), [])
+
+    def test_profile_can_be_left_of_the_front_view(self):
+        with fitz.open() as doc:
+            p = doc.new_page(width=600, height=450)
+            p.draw_rect((265, 60, 385, 150))
+            p.draw_rect((80, 60, 86, 150))
+            for a, b, text in [(265, 385, '420'), (80, 86, '21')]:
+                p.draw_line((a, 60), (a, 43))
+                p.draw_line((b, 60), (b, 43))
+                p.draw_line((a, 43), (b, 43))
+                p.insert_text(((a + b) / 2 - 4, 41), text, fontsize=6)
+            p.draw_line((385, 60), (408, 60))
+            p.draw_line((385, 150), (408, 150))
+            p.draw_line((408, 60), (408, 150))
+            p.insert_text((406, 110), '315', fontsize=6, rotate=90)
+            p.insert_text((265, 180), 'VISTA')
+            p.insert_text((80, 180), 'PERFIL')
+            p.insert_text((265, 270), 'TAMPO')
+            p.insert_text((265, 330), 'cotas em mm')
+            self.assertEqual(extract(p), [('tampo', (420, 315, 21))])
