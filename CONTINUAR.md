@@ -357,3 +357,5 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Rodada 16h30: em [Rio Novo, p. 14](https://www.camararionovo.mg.gov.br/licitacoes/projeto_executivo.pdf#page=14), leitor associou a altura impressa 1.97 ao contorno externo do armário na página inteira. 55 testes passaram; sem outras dimensões ou SKP. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
 
 - Rodada 17h: na página 14 de Rio Novo, leitura confirmou 1.74 e 0.50 no mesmo contorno da planta, além de 1.97 no contorno da Vista 1. 56 testes passaram; pareamento entre vistas ainda conferido manualmente, sem modelo novo. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
+
+- Rodada 17h30: em [Rio Novo, p. 14](https://www.camararionovo.mg.gov.br/licitacoes/projeto_executivo.pdf#page=14), a planta e a Vista 1 foram vinculadas pelo número do detalhe e pela seta da vista. Protótipo reuniu 1740 × 500 × 1970 mm para volume externo de referência, sem exportação. 59 testes passaram. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
