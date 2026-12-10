@@ -396,6 +396,34 @@ class App(tk.Tk):
         self.progress_finish('questions')
 
 
+    def export_drawer_box_review(self, evidence, still_selected):
+        from drawer_box_review import BOTTOM_QUESTION, assemble, save
+        if not still_selected() or not evidence:
+            return
+        if not messagebox.askyesno(
+                'Conferir caixa da gaveta',
+                'A traseira fica entre as laterais e o fundo encaixa entre as laterais, à frente da traseira? '
+                'Confirme no desenho antes de continuar. O SKP é só da caixa, sem frente ou ferragens, e não serve para fabricação.',
+                parent=self) or not still_selected():
+            return
+        raw=simpledialog.askstring(
+                'Altura do fundo em mm',BOTTOM_QUESTION+' Digite 0 somente se estiver rente.',parent=self)
+        if raw is None or not still_selected():
+            return
+        raw=raw.strip()
+        if not re.fullmatch(r'[0-9]{1,5}(?:[.,][0-9]{1,3})?',raw):
+            return self.error('Informe a altura em mm, sem unidade. Use 0 somente se estiver rente.')
+        confirmation=dict(topology_confirmed=True,bottom_offset_mm=float(raw.replace(',','.')))
+        try:
+            assemble(evidence,**confirmation)
+            folder=filedialog.askdirectory(title='Pasta do SKP de revisão da caixa',parent=self)
+            if not folder or not still_selected():
+                return
+            path=save(folder,evidence,**confirmation)
+        except (KeyError,OSError,ValueError,RuntimeError) as exc:
+            return self.error(exc)
+        messagebox.showinfo('Caixa da gaveta para revisão',f'SKP salvo: {path.name}',parent=self)
+
     def show_pdf_caption_items(self, items, revision):
         self.clear_questions()
         self.clear_model()
@@ -414,7 +442,10 @@ class App(tk.Tk):
                   for i,result in verified_details.items()}
         def export_selected():
             index=menu.current()
-            if revision!=self.analysis_revision or self.busy:return
+            if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
+            if evidence:=items[index].get('drawer_measurements'):
+                return self.export_drawer_box_review(evidence,lambda:
+                    revision==self.analysis_revision and not self.busy and menu.current()==index)
 
             if index in positions:
                 from positioned_shelf_review import save
@@ -578,6 +609,11 @@ class App(tk.Tk):
             entry=items[index]
             detail=verified_details.get(index)
             draft=positions.get(index) or (detail['visual_draft'] if detail else verified.get(index,entry['draft']))
+            if entry.get('drawer_measurements'):
+                from drawer_box_review import BOTTOM_QUESTION
+                messagebox.showinfo(entry['label'],entry['note']+'\n\nConfirme o encaixe no desenho. '
+                                    + BOTTOM_QUESTION,parent=self)
+                return
             messagebox.showinfo(entry['label'],review_text(entry,draft,bool(detail)),parent=self)
         review_btn=ttk.Button(self.questions_panel,text='Revisar o que falta',
                               command=review_selected,state='disabled')
@@ -590,9 +626,12 @@ class App(tk.Tk):
             detail=verified_details.get(index)
             draft=positions.get(index) or (detail['visual_draft'] if detail else verified.get(index,entry['draft']))
             blank=(draft or {}).get('native_reference_volume')=='chapa'
-            export_ref.configure(text='Salvar prateleira posicionada (.skp)' if index in positions else 'Salvar peças para revisão (.skp)' if detail else
+            drawer=entry.get('drawer_measurements')
+            export_ref.configure(text='Salvar caixa para revisão (.skp)' if drawer else
+                                 'Salvar prateleira posicionada (.skp)' if index in positions else
+                                 'Salvar peças para revisão (.skp)' if detail else
                                  'Salvar chapa para revisão (.skp)' if blank else 'Salvar volume de referência (.skp)')
-            export_ref.state(['!disabled' if index in positions or detail or reference_box(draft) else 'disabled'])
+            export_ref.state(['!disabled' if drawer or index in positions or detail or reference_box(draft) else 'disabled'])
             axis_btn.state(['!disabled' if entry.get('axis_order_mm') else 'disabled'])
             attach_btn.state(['!disabled' if entry.get('linked_caption') else 'disabled'])
             if front_btn: front_btn.state(['!disabled' if entry.get('drawer_front') else 'disabled'])
@@ -612,7 +651,7 @@ class App(tk.Tk):
                     self.note(f'Esquerda: {ox:g} mm e frente: {oy:g} mm informados por você. Altura da face inferior: {oz:g} mm conferidos nos cortes. Não usar para fabricação.')
             else:
                 self.clear_model()
-                self.status.set(entry.get('status') if entry.get('diagnostic') else 'Prévia ainda não disponível para este móvel.')
+                self.status.set(entry.get('status') if drawer or entry.get('diagnostic') else 'Prévia ainda não disponível para este móvel.')
                 self.note(entry.get('note') or 'Importe uma página ou imagem cotada só deste móvel.')
         menu.bind('<<ComboboxSelected>>',selected)
         self.ai_btn.configure(text='Listar móveis')
@@ -620,7 +659,7 @@ class App(tk.Tk):
         self.note('A lista é formada pelas legendas. Só há prévia quando as cotas do item estão claras.')
         self.progress_finish('questions')
 
-        if len(items)==1 and 0 in verified_details:
+        if len(items)==1 and (0 in verified_details or items[0].get('drawer_measurements')):
             menu.current(0)
             selected(None)
 
@@ -1108,6 +1147,7 @@ class App(tk.Tk):
         if errors: body+='\n\nFalhas:\n'+'\n'.join(errors)
         messagebox.showinfo('Exportação',body)
 if __name__=='__main__': App().mainloop()
+
 
 
 
