@@ -61,7 +61,8 @@ class RabbetedInventory(unittest.TestCase):
             reference=Path(root)/'drawer.pdf'
             doc.save(reference)
             img,txt,_=vision.load_reference(reference)
-            with patch('vision._chat',side_effect=AssertionError('No Qwen call')), +                 patch('vision._light_panel_read',side_effect=AssertionError('No Qwen light call')):
+            with (patch('vision._chat',side_effect=AssertionError('No Qwen call')),
+                  patch('vision._light_panel_read',side_effect=AssertionError('No Qwen light call'))):
                 data=vision.analyze(img,txt,'')
             w.show_pdf_caption_items(data['pdf_caption_items'],w.analysis_revision)
             self.assertEqual(w.parts,[])
@@ -74,7 +75,9 @@ class RabbetedInventory(unittest.TestCase):
             self.assertEqual(len(w.parts),6)
             self.assertEqual(sum(p.shape=='profile' for p in w.parts),2)
             self.assertFalse(w.confirm.get())
-            with patch('app.filedialog.askdirectory',return_value=root) as folder, +                    patch('app.messagebox.askyesno',return_value=True), +                    patch('app.messagebox.showinfo'),patch('app.messagebox.showerror') as error:
+            with (patch('app.filedialog.askdirectory',return_value=root) as folder,
+                  patch('app.messagebox.askyesno',return_value=True),
+                  patch('app.messagebox.showinfo'),patch('app.messagebox.showerror') as error):
                 w.format.set('STL')
                 w.export()
                 folder.assert_not_called()
