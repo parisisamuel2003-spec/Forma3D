@@ -35,8 +35,9 @@ class ProjectSwitch(unittest.TestCase):
         self.assertEqual(shapes(parts, hide=True), shapes(parts[:1]))
         self.assertEqual([(p.name, p.xyz, p.size) for p in parts], original)
         drawer = Part('Gaveta 1 frente', (0, 0, 0), (50, 10, 30), (220, 220, 216))
+        trim = Part('REVISAO NAO FABRICAR - Frente decorativa', (50, 0, 0), (20, 10, 30), (220, 220, 216))
         portal = Part('Portaleta', (70, 0, 0), (50, 10, 30), (220, 220, 216))
-        self.assertEqual(shapes([drawer, portal], hide=True), shapes([portal]))
+        self.assertEqual(shapes([drawer, trim, portal], hide=True), shapes([portal]))
 
     def test_busy_open_cannot_invalidate_current_analysis(self):
         app = Mock(busy=True)

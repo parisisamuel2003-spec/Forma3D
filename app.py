@@ -53,6 +53,35 @@ def ask_shelf_offsets(parent, initial=('', '')):
     return Offsets(parent,title='Posicionar prateleira em planta').result
 
 
+def ask_rabbeted_drawer(parent):
+    class Drawer(simpledialog.Dialog):
+        def body(self,panel):
+            self.depth=tk.StringVar()
+            self.overhang=tk.StringVar()
+            self.confirmed=tk.BooleanVar()
+            ttk.Label(panel,wraplength=435,justify='left',text=(
+                'Use só se as duas laterais têm rebaixos internos passantes, iguais nos dois topos. '
+                'Cada rebaixo recebe toda a espessura da frente ou traseira. O fundo fica por baixo, '
+                'rente às quatro bordas da caixa.')).pack(anchor='w',pady=(4,6))
+            ttk.Checkbutton(panel,text='Confirmei esse encaixe e esse fundo no desenho',variable=self.confirmed).pack(anchor='w')
+            ttk.Label(panel,text='Profundidade do rebaixo na espessura da lateral (mm)').pack(anchor='w',pady=(8,2))
+            start=ttk.Entry(panel,textvariable=self.depth)
+            start.pack(anchor='w')
+            ttk.Label(panel,wraplength=435,justify='left',text=(
+                'Se a frente decorativa estiver centralizada e encostada na caixa, informe quanto '
+                'ela desce abaixo do fundo (mm). Deixe em branco para mostrar só a caixa.')).pack(anchor='w',pady=(8,2))
+            ttk.Entry(panel,textvariable=self.overhang).pack(anchor='w')
+            return start
+        def validate(self):
+            if self.confirmed.get() and self.depth.get().strip():
+                return True
+            messagebox.showerror('Conferir caixa','Confirme o encaixe e digite a profundidade cotada do rebaixo.',parent=self)
+            return False
+        def apply(self):
+            self.result=(self.depth.get(),self.overhang.get().strip())
+    return Drawer(parent,title='Caixa de gaveta com rebaixos').result
+
+
 class ScrollFrame(ttk.Frame):
     """Bounded form area with focus-driven scrolling for keyboard users."""
     def __init__(self, parent, *, height):
@@ -504,12 +533,15 @@ class App(tk.Tk):
         menu.pack(fill='x',pady=(4,0))
         verified_details={i:e['auto_details'] for i,e in enumerate(items) if e.get('auto_details')}
         positions={}
+        drawer_drafts={}
         pending_views={}
         messages={i:'Vistas cotadas localizadas neste PDF. '+result['caption_detail']['note']
                   for i,result in verified_details.items()}
         def export_selected():
             index=menu.current()
             if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
+            if index in drawer_drafts:
+                return self.export()
             if evidence:=items[index].get('dado_review_answers'):
                 return self.export_dado_shelf_review(evidence,lambda:
                     revision==self.analysis_revision and not self.busy and menu.current()==index)
@@ -614,6 +646,24 @@ class App(tk.Tk):
             selected(None)
         axis_btn=ttk.Button(self.questions_panel,text='Confirmar cotas da estante',command=confirm_order,state='disabled')
         axis_btn.pack(anchor='w',pady=(4,0))
+        def confirm_rabbeted_drawer():
+            from underlaid_drawer_review import draft_from_stock
+            index=menu.current()
+            if revision!=self.analysis_revision or self.busy or not 0<=index<len(items): return
+            if not (stock:=items[index].get('rabbet_drawer_stock')): return
+            answers=ask_rabbeted_drawer(self)
+            if answers is None or revision!=self.analysis_revision or menu.current()!=index:return
+            try:
+                draft=draft_from_stock(stock,*answers,topology_confirmed=True)
+            except ValueError as exc:
+                return self.error(exc)
+            drawer_drafts[index]=draft
+            selected(None)
+        rabbet_btn=None
+        if any(e.get('rabbet_drawer_stock') for e in items):
+            rabbet_btn=ttk.Button(self.questions_panel,text='Conferir caixa com rebaixos',
+                                  command=confirm_rabbeted_drawer,state='disabled')
+            rabbet_btn.pack(anchor='w',pady=(4,0))
         def confirm_shelf():
             from cabinet_shelf_anchors import build
             index=menu.current()
@@ -718,7 +768,9 @@ class App(tk.Tk):
             if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
             entry=items[index]
             detail=verified_details.get(index)
-            draft=positions.get(index) or (detail['visual_draft'] if detail else verified.get(index,entry['draft']))
+            draft=drawer_drafts.get(index) or positions.get(index) or (detail['visual_draft'] if detail else verified.get(index,entry['draft']))
+            if index in drawer_drafts:
+                return messagebox.showinfo(entry['label'],'\n'.join(draft['model']['warnings']),parent=self)
             if entry.get('drawer_measurements'):
                 from drawer_box_review import BOTTOM_QUESTION
                 messagebox.showinfo(entry['label'],entry['note']+'\n\nConfirme o encaixe no desenho. '
@@ -734,14 +786,15 @@ class App(tk.Tk):
             if not 0<=index<len(items):return
             entry=items[index]
             detail=verified_details.get(index)
-            draft=positions.get(index) or (detail['visual_draft'] if detail else verified.get(index,entry['draft']))
+            draft=drawer_drafts.get(index) or positions.get(index) or (detail['visual_draft'] if detail else verified.get(index,entry['draft']))
             blank=(draft or {}).get('native_reference_volume')=='chapa'
             drawer=entry.get('drawer_measurements')
             bookcase=entry.get('bookcase_review')
             shaker=entry.get('shaker_shelf_review')
             height_answers=entry.get('ucad_shelf_answers') or entry.get('kreg_fixed_answers')
             dado=entry.get('dado_review_answers')
-            export_ref.configure(text='Salvar estante para revisão (.skp)' if bookcase else
+            export_ref.configure(text='Exportar prévia da gaveta' if index in drawer_drafts else
+                                 'Salvar estante para revisão (.skp)' if bookcase else
                                  'Informar alturas e salvar revisão (.skp)' if height_answers else
                                  'Informar espessura e salvar revisão (.skp)' if dado else
                                  'Salvar prateleiras para revisão (.skp)' if shaker else
@@ -749,8 +802,9 @@ class App(tk.Tk):
                                  'Salvar prateleira posicionada (.skp)' if index in positions else
                                  'Salvar peças para revisão (.skp)' if detail else
                                  'Salvar chapa para revisão (.skp)' if blank else 'Salvar volume de referência (.skp)')
-            export_ref.state(['!disabled' if bookcase or shaker or height_answers or dado or drawer or index in positions or detail or reference_box(draft) else 'disabled'])
+            export_ref.state(['!disabled' if index in drawer_drafts or bookcase or shaker or height_answers or dado or drawer or index in positions or detail or reference_box(draft) else 'disabled'])
             axis_btn.state(['!disabled' if entry.get('axis_order_mm') else 'disabled'])
+            if rabbet_btn: rabbet_btn.state(['!disabled' if entry.get('rabbet_drawer_stock') else 'disabled'])
             attach_btn.state(['!disabled' if entry.get('linked_caption') else 'disabled'])
             if front_btn: front_btn.state(['!disabled' if entry.get('drawer_front') else 'disabled'])
             if shelf_btn: shelf_btn.state(['!disabled' if entry.get('shelf') else 'disabled'])
@@ -759,6 +813,10 @@ class App(tk.Tk):
             self.reference_focus(entry['focus'])
             if draft:
                 self.show_visual_draft(draft,revision)
+                if index in drawer_drafts:
+                    self.status.set(f"{len(draft['model']['pieces'])} peças da gaveta prontas para revisão")
+                    self.note('\n'.join(draft['model']['warnings']))
+                    return
                 self.status.set(entry.get('status') or 'Prévia parcial • chapa pelas cotas da legenda')
                 if detail:
                     self.status.set(detail['caption_detail']['status'])

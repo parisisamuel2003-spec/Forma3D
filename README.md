@@ -147,3 +147,19 @@ A exportação produz somente volumes retangulares de revisão. Não
 representa usinagens, furos, ferragens ou medidas de fabricação. Para
 guardar também as páginas que deram as coordenadas e o valor da
 espessura que foi digitada, use **Salvar projeto** (JSON).
+
+## Gaveta com rebaixos nos topos e fundo por baixo
+
+Uma lista de corte nativa pode separar face decorativa, frente/traseira da
+caixa, laterais e fundo. Quando as quantidades e a identificação das peças
+fecham, **Conferir caixa com rebaixos** oferece uma prévia de uma gaveta.
+A lista fica disponível mesmo sem IA e não autoriza a montagem por si só.
+
+Confirme os quatro rebaixos passantes por dentro, o fundo aplicado por baixo
+e rente às bordas, e informe a profundidade cotada dos rebaixos. A largura
+externa vem desse fundo, e o comprimento do rebaixo é conferido contra a
+espessura das peças de topo. Só inclua a frente decorativa quando estiver
+centralizada e encostada na caixa e souber a sobra abaixo do fundo.
+
+Outros encaixes ou dimensões que não fecham ficam sem montagem. A prévia de
+revisão não inclui furação, arredondamentos, corrediças ou corpo do gaveteiro.

@@ -15,9 +15,10 @@ _HEADER = re.compile(r"t\s*[x×]\s*w\s*[x×]\s*l(?:\s*\((?:in\.?|inches)\))?", r
 _HARDWARE = re.compile(
     r"(?:(?:piano|euro[- ]style|concealed|overlay|butt|cup) )?(?:hinges?|handles?|pulls?|screws?|bolts?|washers?|casters?)"
     r"|adjustable cabinet legs?|drawer slides?", re.I)
-_DRAWER_ROLES = tuple(map(re.compile, (
-    r"drawer faces?", r"drawer fronts? and backs?", r"drawer sides?", r"drawer bottoms?",
-)))
+_DRAWER_ROLES = {key:re.compile(pattern) for key,pattern in (
+    ("face",r"drawer faces?"),("ends",r"drawer fronts? and backs?"),
+    ("side",r"drawer sides?"),("floor",r"drawer bottoms?"),
+)}
 _SCOPE = re.compile(r"(?:cabinet|carcass|case|door|doors|drawer|drawers|frame|shelf|shelves)", re.I)
 _DESC = re.compile(r"([1-9][0-9]?)\s+([A-Za-z][^()\r\n]{0,89}?)\s*\(([1-9][0-9]?)\)\s*(.*)")
 _LIKE_ROW = re.compile(r"^[1-9][0-9]?\s+[A-Za-z].*")
@@ -201,13 +202,19 @@ def entries(doc):
     if report["adjustable_shelf"]:
         phases.append("Prateleira ajustável: informe a altura escolhida da face inferior "
                       "da prateleira, medida a partir da base externa.")
+    drawer=[]
     for table in report["tables"]:
-        names=[r["name"].casefold() for r in table["rows"]]
-        if all(any(role.fullmatch(name) for name in names) for role in _DRAWER_ROLES):
-            phases.append("Gaveta: a lista separa a frente decorativa da caixa. Para posicionar as peças, "
-                          "confirme os encaixes e os recuos da frente em uma vista cotada, "
-                          "e a posição do fundo em um corte.")
-            break
+        matches={key:[r for r in table["rows"] if pattern.fullmatch(r["name"].casefold())]
+                 for key,pattern in _DRAWER_ROLES.items()}
+        if all(len(rows)==1 for rows in matches.values()):
+            rows={k:v[0] for k,v in matches.items()}
+            if rows["face"]["quantity"]==rows["floor"]["quantity"] and all(
+                    rows[k]["quantity"]==2*rows["floor"]["quantity"] for k in ("ends","side")):
+                drawer.append({k:r["twl_mm"] for k,r in rows.items()})
+    if drawer:
+        phases.append("Gaveta: a lista separa a frente decorativa da caixa. Para posicionar as peças, "
+                      "confirme os encaixes e os recuos da frente em uma vista cotada, "
+                      "e a posição do fundo em um corte.")
     phases.append("Inclua um corte cotado para os recuos e as posições ainda não informados. Nenhum SKP será gerado só pela lista.")
     if report["unread_pages"]:
         n=", ".join(map(str,report["unread_pages"]))
@@ -235,4 +242,5 @@ def entries(doc):
             "Lista identificada • cotas ainda não conferidas")
     note="\n".join(phases)+("\n\n"+"\n\n".join(sections) if sections else "")
     return [dict(label="Listas de corte em polegadas",status=status,note=note,draft=None,focus=None,
-                 diagnostic=True,cut_list_unpositioned=report)]
+                 diagnostic=True,cut_list_unpositioned=report,
+                 **({"rabbet_drawer_stock":drawer[0]} if len(drawer)==1 and not report["unread_pages"] else {}))]

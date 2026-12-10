@@ -3,7 +3,7 @@ from engine import FACES
 def _is_front_face(name):
     name=name.casefold().strip().removeprefix('revisao nao fabricar - ')
     words=name.split()
-    return bool(words and (words[0]=='porta' or words[-1]=='frente'))
+    return bool(words and (words[0]=='porta' or words[-1]=='frente' or words==['frente','decorativa']))
 
 def shapes(parts, yaw=.65, pitch=.38, hide=False):
     import math
