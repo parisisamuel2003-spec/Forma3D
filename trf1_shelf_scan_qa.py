@@ -76,6 +76,42 @@ def _short_value(page,y,tessdata):
     return votes[0] if len(votes)>=2 and len(set(votes))==1 and votes[0]>0 else None
 
 
+def _embedded_text(picture, tessdata, border):
+    stream=io.BytesIO()
+    ImageOps.expand(picture,border=border,fill=255).convert("RGB").save(stream,format="PNG")
+    pix=fitz.Pixmap(stream.getvalue())
+    with fitz.open("pdf",pix.pdfocr_tobytes(language="eng",tessdata=str(tessdata))) as doc:
+        return doc[0].get_text().strip()
+
+
+def _embedded_value(page,box,tessdata,short=False,decimal=True):
+    samples=[]
+    for zoom in ((6,8,10,13,16) if short else (6,8,10,13)):
+        picture=_render_label(page,box,zoom)
+        border=12 if box==(426,298,433,311) else 14
+        if short:
+            density=(np.asarray(picture)<140).sum(axis=1)
+            if not density.max():
+                continue
+            rows=np.flatnonzero(density>density.max()*.33)
+            first=int(rows[0])
+            if not (picture.height*.12<first<picture.height*.65
+                    and rows[-1]-first>=picture.height*.20):
+                continue
+            picture=picture.crop((0,max(0,first-2),picture.width,picture.height))
+            ink=ImageOps.invert(picture).getbbox()
+            if not ink:
+                continue
+            picture=picture.crop(ink)
+            border=8
+        token=_embedded_text(picture,tessdata,border)
+        if decimal and re.fullmatch(r"\.?[0-9]{2}",token):
+            samples.append(int(token.lstrip("."))*10)
+        if not decimal and re.fullmatch(r"[1-9]\.[0-9]{2}",token):
+            samples.append(int(token.replace(".",""))*10)
+    return samples[0] if len(samples)>=2 and len(set(samples))==1 and samples[0]>0 else None
+
+
 def _identify(doc):
     if doc.needs_pass or len(doc)!=30:
         return None
@@ -90,16 +126,23 @@ def _identify(doc):
     return width,depth,height
 
 
-def inspect(doc, tessdata=None):
+def inspect(doc, tessdata=None, *, embedded=False):
     envelope=_identify(doc)
     if not envelope:
         return None
     width,depth,height=envelope
     page=doc[28]
-    read={name:_votes(page,x,y,h,omit,tessdata) for name,x,y,h,omit in _LABELS}
+    if embedded:
+        read={}
+        for name,x,y,h,omit in _LABELS:
+            box=(426,298,433,311) if name=="lower_cabinet_height" else (x-5,y-h/2,x+5,y+h/2)
+            read[name]=_embedded_value(page,box,tessdata,decimal=omit)
+    else:
+        read={name:_votes(page,x,y,h,omit,tessdata) for name,x,y,h,omit in _LABELS}
     if read["overall_height"]!=height:
         return None
-    thickness=[_short_value(page,y,tessdata) for y in _BANDS]
+    thickness=[(_embedded_value(page,(426,y-7,434,y+7),tessdata,short=True)
+                if embedded else _short_value(page,y,tessdata)) for y in _BANDS]
     gaps=[read[key] for key,*_ in _LABELS[:5]]
     remainder=height-sum(gaps) if all(v is not None for v in gaps) else None
     levels=[]
@@ -126,9 +169,14 @@ def entries(doc, page, tessdata):
     base={"label":"Estante TRF1 — revisão de cotas", "focus":None, "draft":None,
           "diagnostic":True, "bookcase_unverified":True}
     result=None
-    if not shutil.which("tesseract"):
-        reason="O leitor de texto do escaneado não está disponível neste ambiente."
-    else:
+    reason="O leitor de texto do escaneado não está disponível neste ambiente."
+    if tessdata:
+        try:
+            result=inspect(doc,Path(tessdata).resolve(),embedded=True)
+            reason="As cotas do escaneado não fecharam com a altura do memorial."
+        except (OSError, RuntimeError, ValueError):
+            reason="Não foi possível ler as cotas do escaneado neste ambiente."
+    if not (result and result["fixed_shelf_bottoms_mm"]) and shutil.which("tesseract"):
         try:
             result=inspect(doc,tessdata)
             reason="As cotas do escaneado não fecharam com a altura do memorial."

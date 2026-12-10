@@ -62,8 +62,19 @@ class Trf1ShelfScanTests(unittest.TestCase):
             App.export(state)
             out.assert_not_called()
 
-    def test_missing_ocr_executable_shows_block_instead_of_ai_fallback(self):
-        with patch("trf1_shelf_scan_qa.shutil.which",return_value=None):
+    def test_embedded_ocr_reads_all_levels_without_ocr_executable(self):
+        tess=os.getenv("FORMA3D_TESSDATA")
+        self.assertTrue(tess and (Path(tess)/"eng.traineddata").is_file())
+        with patch("trf1_shelf_scan_qa.shutil.which",return_value=None), \
+                patch("trf1_shelf_scan_qa.subprocess.run",side_effect=AssertionError("no executable")):
+            pic,text,_=load_reference(Path(PDF),28)
+        with patch("vision._chat",side_effect=AssertionError("no fallback")):
+            entry,=analyze(pic,text,"")["pdf_caption_items"]
+        self.assertIn("1.140, 1.440, 1.740 mm",entry["note"])
+
+    def test_missing_ocr_backends_show_block_instead_of_ai_fallback(self):
+        with TemporaryDirectory() as empty, patch.dict(os.environ,{"FORMA3D_TESSDATA":empty}), \
+                patch("trf1_shelf_scan_qa.shutil.which",return_value=None):
             pic,text,_=load_reference(Path(PDF),28)
         with patch("vision._chat",side_effect=AssertionError("no fallback")):
             entry,=analyze(pic,text,"")["pdf_caption_items"]
@@ -84,10 +95,14 @@ class Trf1ShelfScanTests(unittest.TestCase):
             page.apply_redactions(images=2,graphics=0,text=0)
             original.save(path)
             with fitz.open(path) as doc:
-                result=inspect(doc,os.getenv("FORMA3D_TESSDATA"))
-        self.assertIsNone(result["thin_labels_ocr_mm"][-1])
-        self.assertEqual(result["fixed_shelf_bottoms_mm"],[])
-        self.assertFalse(result["pieces"])
+                tess=os.getenv("FORMA3D_TESSDATA")
+                self.assertTrue(tess)
+                for embedded in (True,False):
+                    with self.subTest(embedded=embedded):
+                        result=inspect(doc,tess,embedded=embedded)
+                        self.assertIsNone(result["thin_labels_ocr_mm"][-1])
+                        self.assertEqual(result["fixed_shelf_bottoms_mm"],[])
+                        self.assertFalse(result["pieces"])
 
     def test_contradictory_thickness_leaves_no_certified_levels(self):
         long=[270,280,280,400,740,2050,1980]
