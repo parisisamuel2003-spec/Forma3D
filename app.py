@@ -424,6 +424,29 @@ class App(tk.Tk):
             return self.error(exc)
         messagebox.showinfo('Caixa da gaveta para revisão',f'SKP salvo: {path.name}',parent=self)
 
+    def export_ucad_shelf_review(self, evidence, still_selected):
+        from ucad_shelf_review import position_shelves, save_review
+        if not still_selected() or not messagebox.askyesno(
+                'Prateleiras para revisão',
+                'As quatro prateleiras ficam rentes à frente das laterais, sem recuo? '
+                'Confirme no desenho ou no móvel. O SKP incluirá só as prateleiras e não serve para fabricação.',
+                parent=self) or not still_selected():
+            return
+        raw=simpledialog.askstring('Alturas das quatro prateleiras',
+                'Informe em mm as alturas das faces inferiores a partir da base externa do móvel. '
+                'Separe as quatro alturas com ponto e vírgula, da menor para a maior.',parent=self)
+        if raw is None or not still_selected():
+            return
+        try:
+            position_shelves(evidence,raw,flush_confirmed=True)
+            folder=filedialog.askdirectory(title='Pasta do SKP de revisão',parent=self)
+            if not folder or not still_selected():
+                return
+            path=save_review(folder,evidence,raw,flush_confirmed=True)
+        except (KeyError,OSError,ValueError,RuntimeError) as exc:
+            return self.error(exc)
+        messagebox.showinfo('Prateleiras para revisão',f'SKP salvo: {path.name}',parent=self)
+
     def show_pdf_caption_items(self, items, revision):
         self.clear_questions()
         self.clear_model()
@@ -443,6 +466,9 @@ class App(tk.Tk):
         def export_selected():
             index=menu.current()
             if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
+            if evidence:=items[index].get('ucad_shelf_answers'):
+                return self.export_ucad_shelf_review(evidence,lambda:
+                    revision==self.analysis_revision and not self.busy and menu.current()==index)
             if items[index].get('hardware_note') or items[index].get('bookcase_unverified'):
                 return
             bookcase=items[index].get('bookcase_review')
@@ -658,13 +684,15 @@ class App(tk.Tk):
             drawer=entry.get('drawer_measurements')
             bookcase=entry.get('bookcase_review')
             shaker=entry.get('shaker_shelf_review')
+            ucad=entry.get('ucad_shelf_answers')
             export_ref.configure(text='Salvar estante para revisão (.skp)' if bookcase else
+                                 'Informar alturas e salvar revisão (.skp)' if ucad else
                                  'Salvar prateleiras para revisão (.skp)' if shaker else
                                  'Salvar caixa para revisão (.skp)' if drawer else
                                  'Salvar prateleira posicionada (.skp)' if index in positions else
                                  'Salvar peças para revisão (.skp)' if detail else
                                  'Salvar chapa para revisão (.skp)' if blank else 'Salvar volume de referência (.skp)')
-            export_ref.state(['!disabled' if bookcase or shaker or drawer or index in positions or detail or reference_box(draft) else 'disabled'])
+            export_ref.state(['!disabled' if bookcase or shaker or ucad or drawer or index in positions or detail or reference_box(draft) else 'disabled'])
             axis_btn.state(['!disabled' if entry.get('axis_order_mm') else 'disabled'])
             attach_btn.state(['!disabled' if entry.get('linked_caption') else 'disabled'])
             if front_btn: front_btn.state(['!disabled' if entry.get('drawer_front') else 'disabled'])
