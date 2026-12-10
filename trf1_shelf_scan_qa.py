@@ -1,10 +1,11 @@
-"""Read selected printed gaps of a public TRF1 scan; never infer shelf thickness."""
+"""Read printed gaps and thicknesses from the public TRF1 scan; no CAD."""
 import io
 import re
 import subprocess
 from pathlib import Path
 
 import fitz
+import numpy as np
 from PIL import Image, ImageOps
 
 # Manually identified windows of the published scan, not calibration points.
@@ -21,26 +22,56 @@ _LABELS = (
 _BANDS = (163,189,214,239)
 
 
+def _ocr(picture,psm,tessdata):
+    blob=io.BytesIO()
+    ImageOps.expand(picture,border=14,fill=255).save(blob,format="PNG")
+    args=["tesseract","stdin","stdout","--psm",str(psm),"-l","eng",
+          "-c","tessedit_char_whitelist=.0123456789"]
+    if tessdata:
+        args+=["--tessdata-dir",str(Path(tessdata))]
+    completed=subprocess.run(args,input=blob.getvalue(),capture_output=True,check=True,timeout=10)
+    return completed.stdout.decode().strip()
+
+
+def _render_label(page, box, zoom):
+    pix=page.get_pixmap(matrix=fitz.Matrix(zoom,zoom),clip=fitz.Rect(box),alpha=False)
+    return Image.frombytes("RGB",(pix.width,pix.height),pix.samples).convert("L").rotate(-90,expand=True)
+
+
 def _votes(page,x,y,h,leading_zero_omitted,tessdata):
     tokens=[]
     for zoom in (6,8,10):
-        pix=page.get_pixmap(matrix=fitz.Matrix(zoom,zoom),
-                            clip=fitz.Rect(x-5,y-h/2,x+5,y+h/2),alpha=False)
-        picture=Image.frombytes("RGB",(pix.width,pix.height),pix.samples)
-        picture=ImageOps.expand(picture.convert("L").rotate(-90,expand=True),border=14,fill=255)
-        blob=io.BytesIO()
-        picture.save(blob,format="PNG")
-        args=["tesseract","stdin","stdout","--psm","7","-l","eng",
-              "-c","tessedit_char_whitelist=.0123456789"]
-        if tessdata:
-            args+=["--tessdata-dir",str(Path(tessdata))]
-        completed=subprocess.run(args,input=blob.getvalue(),capture_output=True,check=True,timeout=10)
-        raw=completed.stdout.decode().strip()
+        picture=_render_label(page,(x-5,y-h/2,x+5,y+h/2),zoom)
+        raw=_ocr(picture,7,tessdata)
         if leading_zero_omitted and re.fullmatch(r"\.?[0-9]{2}",raw):
             tokens.append(int(raw.lstrip("."))*10)
         if not leading_zero_omitted and re.fullmatch(r"[1-9]\.[0-9]{2}",raw):
             tokens.append(int(raw.replace(".",""))*10)
     return tokens[0] if len(tokens)>=2 and len(set(tokens))==1 else None
+
+
+def _short_value(page,y,tessdata):
+    """Trim the thin line tails above the ink-dense digit band, not the glyphs."""
+    votes=[]
+    for zoom in (10,13,16):
+        picture=_render_label(page,(426,y-7,434,y+7),zoom)
+        densities=(np.asarray(picture)<140).sum(axis=1)
+        if not densities.max():
+            continue
+        rows=np.flatnonzero(densities>densities.max()*.33)
+        first=int(rows[0])
+        if not (picture.height*.12<first<picture.height*.65
+                and rows[-1]-first>=picture.height*.20):
+            continue
+        clean=picture.crop((0,first-2,picture.width,picture.height))
+        raw_values=[_ocr(clean,psm,tessdata) for psm in (8,13)]
+        values=[int(raw.lstrip("."))*10 for raw in raw_values
+                if re.fullmatch(r"\.?[0-9]{2}",raw)]
+        if len(set(values))>1:
+            return None
+        if len(values)==2:
+            votes.append(values[0])
+    return votes[0] if len(votes)>=2 and len(set(votes))==1 and votes[0]>0 else None
 
 
 def inspect(doc, tessdata=None):
@@ -57,9 +88,21 @@ def inspect(doc, tessdata=None):
     read={name:_votes(page,x,y,h,omit,tessdata) for name,x,y,h,omit in _LABELS}
     if read["overall_height"]!=height:
         return None
-    thickness=[_votes(page,429,y,9,True,tessdata) for y in _BANDS]
+    thickness=[_short_value(page,y,tessdata) for y in _BANDS]
     gaps=[read[key] for key,*_ in _LABELS[:5]]
+    remainder=height-sum(gaps) if all(v is not None for v in gaps) else None
+    levels=[]
+    if (remainder is not None and all(t is not None for t in thickness)
+            and min(gaps)>0 and read["side_body_height"] is not None
+            and 0<read["side_body_height"]<height
+            and sum(thickness)==remainder):
+        _top, upper, middle, lower=thickness
+        _gap_top, gap_upper, gap_middle, gap_lower, base=gaps
+        first=base+gap_lower
+        second=first+lower+gap_middle
+        levels=[first,second,second+middle+gap_upper]
     return {"outer_mm":(width,depth,height),"visible_labels_mm":read,
             "thin_labels_ocr_mm":thickness,"source_pages":[28,29],
-            "unallocated_height_mm":height-sum(gaps) if all(v is not None for v in gaps) else None,
+            "unallocated_height_mm":remainder,
+            "fixed_shelf_bottoms_mm":levels,
             "technical_export_allowed":False,"pieces":[]}
