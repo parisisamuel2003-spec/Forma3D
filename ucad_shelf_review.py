@@ -1,10 +1,7 @@
 """Use metric dimensions from the public uCAD cut sheet; distinguish cut and placement."""
 import re
 from fractions import Fraction
-from pathlib import Path
-
-from engine import parse_geometry, skp
-from export_files import free_stem, write_new_file
+from shelf_review_export import ordered_heights, save_placed_shelves
 
 from pine_bookcase_review import _inch
 
@@ -102,10 +99,6 @@ def position_shelves(report, raw_heights, *, flush_confirmed):
     """Four interior shelves only; do not assign any unanswered coordinates."""
     if flush_confirmed is not True:
         raise ValueError("Confirme se as quatro prateleiras ficam rentes à frente das laterais.")
-    fields=[field.strip() for field in raw_heights.split(";")]
-    if len(fields)!=4 or not all(re.fullmatch(r"[0-9]{1,4}(?:[.,][0-9]{1,3})?", v) for v in fields):
-        raise ValueError("Informe quatro alturas em mm, da menor para a maior, separadas por ponto e vírgula.")
-    levels=[Fraction(v.replace(",",".")) for v in fields]
     shelf=report["cut_rows"]["C"]
     w,d,t=shelf["size_mm"]
     x=report["horizontal_shelf_start_mm"]
@@ -115,8 +108,7 @@ def position_shelves(report, raw_heights, *, flush_confirmed):
             or 2*x+w!=W or d+skin!=D):
         raise ValueError("A lista de corte não foi confirmada.")
     # Check only the cabinet envelope and mutual overlap. Other boards are not modeled.
-    if levels[0]<=0 or levels[-1]+t>=H or any(b-a<t for a,b in zip(levels,levels[1:])):
-        raise ValueError("As prateleiras se sobrepõem, estão fora da caixa ou fora de ordem.")
+    levels=ordered_heights(raw_heights,count=4,height=H,thickness=t)
     return {"unit":"mm","overall_mm":[w,d,float(levels[-1]-levels[0]+t)],"questions":[],
             "warnings":["Só as prateleiras. Alturas informadas por você. Sem validação de fabricação."],
             "pieces":[{"name":f"REVISAO NAO FABRICAR - Prateleira {i} - altura informada",
@@ -126,11 +118,4 @@ def position_shelves(report, raw_heights, *, flush_confirmed):
 
 def save_review(folder, report, raw_heights, *, flush_confirmed):
     model=position_shelves(report,raw_heights,flush_confirmed=flush_confirmed)
-    spec,parts,_,_=parse_geometry(model)
-    for part,piece in zip(parts,model["pieces"],strict=True):
-        part.xyz=tuple(piece["origin_mm"])
-    folder=Path(folder)
-    base=free_stem(folder,"Forma3D_REVISAO_NAO_FABRICAR_uCAD_4_prateleiras",[".skp"])
-    path=folder/(base+".skp")
-    write_new_file(path,lambda target: skp(spec,parts,target,camera_origin_mm=(0,0,0),show_dimensions=False))
-    return path
+    return save_placed_shelves(folder,model,"Forma3D_REVISAO_NAO_FABRICAR_uCAD_4_prateleiras")

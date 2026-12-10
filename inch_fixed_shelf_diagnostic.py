@@ -3,6 +3,8 @@ from decimal import Decimal
 from fractions import Fraction
 import re
 
+from shelf_review_export import ordered_heights, save_placed_shelves
+
 
 def _inch(field):
     field=field.strip().replace("⁄","/")
@@ -57,6 +59,7 @@ def inspect(doc,page):
     return {"fixed_size_mm":tuple(mm(n) for n in (w,d,t)),"fixed_count":2,
             "adjustable_suggested_width_mm":mm(w-Fraction(1,16)),
             "front_offset_from_side_mm":0,"left_offset_from_outside_mm":mm(st),
+            "side_box_mm":tuple(mm(n) for n in (w+2*st,sd,sh)), "back_thickness_mm":mm(bt),
             "fixed_heights_mm":(),"technical_export_allowed":False}
 
 
@@ -72,10 +75,31 @@ def entries(doc,page):
     alt=_fmt(result["adjustable_suggested_width_mm"])
     x=_fmt(result["left_offset_from_outside_mm"])
     return [{"label":"Estante Kreg — prateleiras fixas","diagnostic":True,
-             "bookcase_unverified":True,"draft":None,"focus":None,
+             "bookcase_unverified":True,"draft":None,"focus":None,"kreg_fixed_answers":result,
              "status":"Lista e alinhamento confirmados • alturas ainda não definidas",
              "note":f"Duas peças fixas de {w} × {d} × {t} mm (pág. 2). Encaixam a {x} mm da "
                     f"lateral externa e rentes à frente das laterais (pág. 3), não à frente da moldura. "
                     f"Para as duas ajustáveis, a lista apenas recomenda reduzir a largura a {alt} mm. "
-                    "O plano deixa as alturas a escolher; informe as posições das duas fixas ou localize "
-                    "uma vista com essas cotas. Nenhum SKP liberado."}]
+                    "O plano deixa as alturas a escolher. Informe as duas alturas para salvar apenas "
+                    "as fixas em um SKP de revisão; sem liberar exportação técnica."}]
+
+
+def position_fixed(report, raw_heights):
+    w,d,t = report["fixed_size_mm"]
+    W,D,H = report["side_box_mm"]
+    x,y = report["left_offset_from_outside_mm"],report["front_offset_from_side_mm"]
+    if (report.get("technical_export_allowed") is not False or report.get("fixed_count")!=2
+            or report.get("fixed_heights_mm")!=() or 2*x+w!=W or x!=t or y!=0
+            or d+report["back_thickness_mm"]!=D or min(w,d,t,H)<=0):
+        raise ValueError("A lista de corte ou o alinhamento não foram confirmados.")
+    z = ordered_heights(raw_heights,count=2,height=H,thickness=t)
+    return {"unit":"mm","overall_mm":[float(w),float(d),float(z[-1]-z[0]+t)],
+            "questions":[],"warnings":["Revisão, não fabricar. Alturas informadas. Só as prateleiras fixas."],
+            "pieces":[{"name":f"REVISAO NAO FABRICAR - Prateleira fixa {i} - altura informada",
+                       "shape":"box","origin_mm":[float(x),float(y),float(h)],
+                       "size_mm":[float(w),float(d),float(t)]} for i,h in enumerate(z,1)]}
+
+
+def save_review(folder,report,raw_heights):
+    return save_placed_shelves(folder,position_fixed(report,raw_heights),
+                               "Forma3D_REVISAO_NAO_FABRICAR_Kreg_2_prateleiras")
