@@ -13,9 +13,9 @@ import imperial_material_list as inventory
 import vision
 
 
-def table(page, group, rows, *, x=80, y=95, shifted_header=0):
+def table(page, group, rows, *, x=80, y=95, shifted_header=0, column_gap=125):
     left=x
-    right=x+125
+    right=x+column_gap
     page.insert_text((left,y),"MATERIAL LIST",fontsize=12)
     page.insert_text((left,y+23),group,fontsize=10)
     page.insert_text((right+shifted_header,y+23),"T x W x L",fontsize=10)
@@ -117,6 +117,41 @@ class ImperialMaterialList(unittest.TestCase):
             page.insert_text((110,120),'T x W x L x QTY')
             self.assertIsNone(inventory.inspect(doc))
             self.assertEqual(inventory.entries(doc),[])
+
+    def test_adjustable_feet_and_drawer_slides_are_separate_from_continued_board_counts(self):
+        first=[('1 Top (1)','3/4" x 16" x 23"'),
+               ('2 Sides (2)','3/4" x 15" x 21"'),
+               ('3 Adjustable Cabinet Legs (4)','2" dia. x 6"')]
+        second=[('4 Drawer Faces (3)','3/4" x 7" x 23"'),
+                ('5 Drawer Fronts and Backs (6)','1/2" x 6" x 21"'),
+                ('6 Drawer Sides (6)','1/2" x 6" x 15"'),
+                ('7 Drawer Bottoms (3)','1/4" x 15" x 22"'),
+                ('8 Pulls (3)','96mm reference'),
+                ('9 Drawer Slides (3)','16" reference')]
+        with fitz.open() as doc:
+            table(doc.new_page(),"Cabinet",first,x=75,y=110,column_gap=175)
+            table(doc.new_page(),"Cabinet",second,x=90,y=180,column_gap=160)
+            entry,=inventory.entries(doc)
+        data=entry["cut_list_unpositioned"]
+        self.assertFalse(data["unread_pages"])
+        self.assertTrue(data["tables"][1]["continued"])
+        self.assertEqual([len(t["rows"]) for t in data["tables"]],[2,4])
+        self.assertEqual([[h["quantity"] for h in t["hardware"]] for t in data["tables"]],[[4],[3,3]])
+        self.assertEqual(entry["status"],"21 peças listadas • posições pendentes")
+        self.assertIn("frente decorativa da caixa",entry["note"])
+        self.assertIn("posição do fundo em um corte",entry["note"])
+        self.assertIsNone(entry["draft"])
+        self.assertFalse(data["technical_export_allowed"])
+
+    def test_wood_parts_with_similar_names_are_not_reclassified_as_hardware(self):
+        for name in ("Drawer Slide Supports","Cabinet Legs"):
+            with self.subTest(name=name),fitz.open() as doc:
+                table(doc.new_page(),"Cabinet",BOX+[('4 '+name+' (4)','1/2" x 5" x 20"')])
+                table(doc.new_page(),"Drawer",DOOR+[('3 '+name+' (4)','2" dia. x 6"')])
+                out=inventory.inspect(doc)
+                self.assertEqual(out['unread_pages'],[2])
+                self.assertEqual([r['name'] for r in out["tables"][0]["rows"]][-1],name)
+                self.assertEqual(out['tables'][0]['hardware'],[])
 
 
 class InventoryIntegration(unittest.TestCase):
