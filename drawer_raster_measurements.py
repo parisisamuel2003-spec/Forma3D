@@ -134,7 +134,9 @@ def check_cut_geometry(rows,view):
             or not (fascia_w>=width and fascia_h>=height)):
         return None
     return {"box_mm":(width,box_depth,height),"depth_with_front_mm":full_depth,
-            "front_mm":(fascia_w,fascia_h,fascia_t),"source_view":view,"cut_list_page":a["page"]}
+            "front_mm":(fascia_w,fascia_h,fascia_t),"source_view":view,"cut_list_page":a["page"],
+            "side_mm":(t,side_len,side_h),"back_mm":(back_w,back_t,back_h),
+            "bottom_mm":(bottom_w,bottom_len,bottom_t)}
 
 
 def inspect(doc,tessdata=None):
