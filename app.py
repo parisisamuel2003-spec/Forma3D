@@ -27,7 +27,7 @@ def caption_route(image, *, edited=False, extra=()):
     ready=info.get('forma3d_caption_ready')
     return bool((info.get('forma3d_outline_anchors') and not edited and not extra) or
                 info.get('forma3d_catalog_items') or
-               info.get('forma3d_coded_table') or
+               info.get('forma3d_coded_table') or info.get('forma3d_projection_schedule') or
                 (ready and not edited and (not extra or ready[0].get('caption_link'))) or
                 (info.get('forma3d_drawer_views_present') and not edited and not extra))
 
@@ -494,9 +494,10 @@ class App(tk.Tk):
         self.clear_questions()
         self.clear_model()
         self.show_detail_actions(124)
-        ttk.Label(self.questions_panel,text='Móveis e trechos cotados nesta página',
+        inventory=any(e.get('cut_list_unpositioned') for e in items)
+        ttk.Label(self.questions_panel,text='Listas de peças cotadas no PDF' if inventory else 'Móveis e trechos cotados nesta página',
                   style='Section.TLabel').pack(anchor='w')
-        ttk.Label(self.questions_panel,text=page_summary(items),wraplength=360).pack(anchor='w')
+        ttk.Label(self.questions_panel,text='Sem posição de montagem confirmada' if inventory else page_summary(items),wraplength=360).pack(anchor='w')
         labels=[f"{i}. {entry['label']}" for i,entry in enumerate(items,1)]
         menu=ttk.Combobox(self.questions_panel,values=labels,state='readonly',width=43)
         menu.set('Escolha o item para conferir')
@@ -518,7 +519,7 @@ class App(tk.Tk):
             if evidence:=items[index].get('ucad_shelf_answers'):
                 return self.export_ucad_shelf_review(evidence,lambda:
                     revision==self.analysis_revision and not self.busy and menu.current()==index)
-            if items[index].get('hardware_note') or items[index].get('bookcase_unverified'):
+            if any(items[index].get(key) for key in ('hardware_note','bookcase_unverified','cut_list_unpositioned','projection_unverified')):
                 return
             bookcase=items[index].get('bookcase_review')
             shaker=items[index].get('shaker_shelf_review')
@@ -778,7 +779,8 @@ class App(tk.Tk):
 
         if len(items)==1 and (0 in verified_details or items[0].get('drawer_measurements')
                               or items[0].get('hardware_note') or items[0].get('bookcase_review')
-                              or items[0].get('bookcase_unverified') or items[0].get('shaker_shelf_review')):
+                              or items[0].get('bookcase_unverified') or items[0].get('shaker_shelf_review')
+                              or items[0].get('cut_list_unpositioned') or items[0].get('projection_unverified')):
             menu.current(0)
             selected(None)
 
@@ -1003,6 +1005,14 @@ class App(tk.Tk):
                 self.note('Sem chute: cotas não lidas ou em conflito precisam de confirmação.')
                 return
             if questions:
+                if data.get('projection_review'):
+                    self.confirm.set(False)
+                    self.show_questions(questions,offer_cabinet=False)
+                    self.ai_btn.configure(text='Continuar com a espessura confirmada')
+                    self.status.set('Montagem sem chute: falta confirmar a espessura.')
+                    self.note('\n'.join(warnings))
+                    self.progress_finish('questions')
+                    return
                 if data.get('light_panel_review'):
                     self.confirm.set(False)
                     self.show_questions(questions,offer_cabinet=False,compact_labels=LIGHT_PANEL_LABELS)

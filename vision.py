@@ -20,6 +20,8 @@ import drawer_raster_measurements
 import drawer_slide_note
 import pine_bookcase_review
 import stock_bookcase_review
+import imperial_material_list
+import native_projection_schedule
 import inch_bookcase_cut_review
 import shaker_shelf_qa
 import trf1_shelf_scan_qa
@@ -100,6 +102,10 @@ def load_reference(path,page=0):
             if len(drawing_text)<=12000 and orthographic_drawer_review.drawer_views_present(drawing_text):
                 im.info['forma3d_drawer_views_present']=True
             if proof: im.info['forma3d_native_panel']=proof
+            if native_text.strip() and 'arm' in native_text[:250].casefold():
+                if schedule:=native_projection_schedule.inspect(doc):
+                    im.info['forma3d_projection_schedule']=schedule
+                    return im,native_text,len(doc)
             # Evidence is attached to this exact rasterized native page.
             if native_text.strip() and (shelf_entries:=stock_bookcase_review.entries(doc, _english_pdf_ocr) or pine_bookcase_review.entries(doc)
                     or inch_bookcase_cut_review.entries(doc) or shaker_shelf_qa.entries(doc,full_text)
@@ -219,6 +225,13 @@ def load_reference(path,page=0):
                 tess=Path(os.environ.get("FORMA3D_TESSDATA") or app_root()/"tessdata")
                 if notes:=drawer_slide_note.entries(pg,tess):
                     im.info['forma3d_catalog_items']=notes
+            # A native parts list is evidence of size only. Let existing
+            # position-aware routes keep priority.
+            if native_text.strip() and not any(im.info.get(k) for k in (
+                    'forma3d_native_panel','forma3d_catalog_items','forma3d_caption_ready',
+                    'forma3d_drawer_views_present','forma3d_coded_table','forma3d_outline_anchors')):
+                if inventory:=imperial_material_list.entries(doc):
+                    im.info['forma3d_catalog_items']=inventory
             # Other scans without a text layer take the same OCR path as an image.
             text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
             return im,text,len(doc)
@@ -480,6 +493,18 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         return cabinet_preview({}, session.get('cabinet_base',{}), cabinet_answers, manual=True,
                                source_tiers=session.get('cabinet_base_sources',{}))
     dimensions_entered=bool(user_dimensions or cabinet_answers)
+    schedule=im.info.get('forma3d_projection_schedule') if im is not None else None
+    if schedule or session.get('projection_reference'):
+        ref=im.info.get('forma3d_reference_id') if im is not None else None
+        if (not schedule or not isinstance(ref,uuid.UUID) or manual_cabinet or extra_views
+                or (session.get('projection_reference') and session['projection_reference']!=ref)):
+            session['raster_ai_pending']=True
+            raise ValueError('Abra apenas o PDF original para revisar as cotas da montagem.')
+        result=native_projection_schedule.review(schedule,session.get('reply_fields',{}))
+        session.update(projection_reference=ref,questions=result['questions'],
+                       raster_ai_pending=not bool(result['pieces']))
+        notify('5/5 • Coordenadas cotadas verificadas, sem carregar a IA')
+        return result
     if state:=session.get('light_panel_state'):
         if (not light_panel_enabled() or im is None or manual_cabinet or extra_views
                 or im.info.get('forma3d_reference_id')!=state['reference']):
@@ -504,7 +529,8 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             return {'unit':'mm','pieces':[],'overall_mm':[],'warnings':[],
                     'questions':['A lista usa mil?metros?'],'coded_table':table}
         if separated:=im.info.get('forma3d_catalog_items'):
-            notify('5/5 • Cota de ferragem localizada' if all(e.get('hardware_note') for e in separated)
+            notify('5/5 • Lista de corte lida sem inferir posições' if all(e.get('cut_list_unpositioned') for e in separated)
+                   else '5/5 • Cota de ferragem localizada' if all(e.get('hardware_note') for e in separated)
                    else '5/5 • Legendas separadas por móvel')
             return pdf_caption_items.choose(separated)
         if not (dimensions_entered or instructions.strip()) and (caption:=im.info.get('forma3d_caption_ready')):

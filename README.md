@@ -109,3 +109,39 @@ testar IA sem internet, aponte para um pacote local já preparado, como
 explicado acima. Teste esta candidata separada da versão estável. O
 `SHA256SUMS.txt` registra a assinatura SHA-256 de cada arquivo para
 verificar a integridade da cópia.
+
+## Listas de corte nativas em polegadas
+Quando o PDF tem uma lista numerada e colunas explícitas
+`T × W × L`, o Forma3D pode conferir a quantidade e o tamanho de
+cada chapa sem carregar o Qwen. Mostra página, seção e dimensões em
+milímetros, na ordem espessura × largura × comprimento da própria lista.
+A numeração pode recomeçar em outra seção; por exemplo, caixa e porta.
+Uma continuação tem de estar na página seguinte, na mesma seção e com
+a próxima numeração. Ferragens identificadas são separadas das chapas.
+
+Uma medida faltante, sem unidade ou tipograficamente ambígua não vira
+uma medida confirmada. O leitor não mede fotos pela escala e não
+converte dimensões de chapa em posições de montagem. Se a prateleira
+for ajustável, a revisão pede a altura escolhida da face inferior a
+partir da base externa. Nenhum SKP técnico é liberado só pela lista.
+
+## Armário reto com tabela de coordenadas
+Há uma rota de revisão offline para um PDF nativo com três páginas: uma
+para **Frente** (X/Z), uma para **Planta** (X/Y) e uma para **Corte** (Y/Z).
+Identifique a página, por exemplo, como `ARMÁRIO RETO - FRENTE`. Declare
+`Cotas em mm a partir da mesma origem.` nas três páginas. As posições são
+os limites cotados de cada peça, não a distância medida no papel.
+
+Use o mesmo código, nome e eixo de espessura para a peça em cada vista.
+Exemplo de uma linha em uma frente:
+
+```text
+P1 | Prateleira | Z | X 19 : 727 | Z 392 : 408
+```
+
+Os limites do eixo repetido precisam coincidir entre as vistas. Um `?`
+marca um limite ausente. Se faltar só um limite no eixo de espessura,
+a confirmação desse valor pode completar a peça. Se faltar uma posição,
+uma vista ou houver conflito ou sobreposição, a montagem não é liberada.
+A exportação produz somente volumes retangulares de revisão. Não
+representa usinagens, furos, ferragens ou medidas de fabricação.
