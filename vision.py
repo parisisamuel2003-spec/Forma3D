@@ -16,6 +16,7 @@ import panel_table
 import metric_cutting_list
 import grouped_metric_cut_list
 import drawer_raster_measurements
+import drawer_slide_note
 import coded_panel_table
 import visual_panel_table
 import cabinet_outline_anchors
@@ -191,7 +192,13 @@ def load_reference(path,page=0):
                         im.info['forma3d_catalog_items'] = items
                 except (OSError, ValueError, RuntimeError):
                     pass
-            # A scan without a text layer must take the same OCR path as an image.
+            if not drawing_text.strip() and not any(im.info.get(k) for k in (
+                    'forma3d_native_panel','forma3d_catalog_items','forma3d_caption_ready',
+                    'forma3d_drawer_views_present','forma3d_coded_table','forma3d_outline_anchors')):
+                tess=Path(os.environ.get("FORMA3D_TESSDATA") or app_root()/"tessdata")
+                if notes:=drawer_slide_note.entries(pg,tess):
+                    im.info['forma3d_catalog_items']=notes
+            # Other scans without a text layer take the same OCR path as an image.
             text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
             return im,text,len(doc)
     with Image.open(path) as src: im=ImageOps.exif_transpose(src).convert('RGB')
@@ -432,7 +439,8 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             return {'unit':'mm','pieces':[],'overall_mm':[],'warnings':[],
                     'questions':['A lista usa mil?metros?'],'coded_table':table}
         if separated:=im.info.get('forma3d_catalog_items'):
-            notify('5/5 • Legendas separadas por móvel')
+            notify('5/5 • Cota de ferragem localizada' if all(e.get('hardware_note') for e in separated)
+                   else '5/5 • Legendas separadas por móvel')
             return pdf_caption_items.choose(separated)
         if not (dimensions_entered or instructions.strip()) and (caption:=im.info.get('forma3d_caption_ready')):
             if extra_views and caption[0].get('caption_link'):

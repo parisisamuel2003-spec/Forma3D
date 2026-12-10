@@ -320,3 +320,10 @@ Próxima etapa: extrair essas âncoras da planta/frente/corte com vínculo a lin
 - `drawer_slide_note.py` localiza faixas escuras no raster e roda duas renderizações com OCR embutido e `por.traineddata`, sem executável externo e sem IA de nuvem. Os dois passes concordaram em 5 mm, no mesmo trecho da p.6; pp.5/7 não apontaram notas dessa classe. Os testes também bloqueiam datum trocado, medida aproximada, unidade em cm e nota duplicada. Retorno separa `slide_setback_from_drawer_front_mm` de `box_setback_mm=None` e não permite exportação técnica.
 - A prova avançou em um PDF real independente, mas é negativa para a montagem: a frente da gaveta não define sua posição contra a frente do móvel. Ainda falta um caso positivo com cotas da própria caixa, e a rotina desta rodada ainda não foi ligada à interface. Nenhuma alteração ou teste de SketchUp no Dell.
 - Os 118 testes da suíte focada passaram no Linux, incluindo o PDF original.
+
+## 10/12 04h (MS): cota de ferragem ligada à importação e à revisão
+
+- A p.6 do [manual original Benetil](https://product-hub-prd.madeiramadeira.com.br/880322/documents/a2d9e3eb-115b-4bee-9f88-806e4d12c2b59535benetilferragemtamreal.pdf#page=6) chega da importação à análise sem chamar o modelo. A revisão já seleciona a nota, mostra **Cota de ferragem • sem modelo 3D**, permite revisar o que falta e usa o trecho do aviso para destaque. A indicação explica os 5 mm e pede corte cotado entre a frente do móvel e a frente da caixa.
+- O caminho mantém `draft=None` e a lista de peças vazia. O botão de revisão SKP fica desabilitado e nem uma chamada direta do seu callback abre o seletor de pasta. As pp.5/7 não mostram a nota. A interface foi testada por callbacks simulados no Linux com o arquivo original; ainda não houve teste de janela ou atualização no Dell.
+- Próxima validação: um PDF acessível com posição cotada da própria caixa e cotas do vão. Manter as ferragens como diagnóstico separado de geometria de implantação.
+- Os 120 testes da suíte focada passaram no Linux.

@@ -443,6 +443,8 @@ class App(tk.Tk):
         def export_selected():
             index=menu.current()
             if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
+            if items[index].get('hardware_note'):
+                return
             if evidence:=items[index].get('drawer_measurements'):
                 return self.export_drawer_box_review(evidence,lambda:
                     revision==self.analysis_revision and not self.busy and menu.current()==index)
@@ -659,7 +661,8 @@ class App(tk.Tk):
         self.note('A lista é formada pelas legendas. Só há prévia quando as cotas do item estão claras.')
         self.progress_finish('questions')
 
-        if len(items)==1 and (0 in verified_details or items[0].get('drawer_measurements')):
+        if len(items)==1 and (0 in verified_details or items[0].get('drawer_measurements')
+                              or items[0].get('hardware_note')):
             menu.current(0)
             selected(None)
 

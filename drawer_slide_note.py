@@ -59,6 +59,20 @@ def _scan(page, tessdata, zoom):
     return results
 
 
+def entries(page, tessdata):
+    evidence = review_page(page, tessdata)
+    if evidence is None:
+        return []
+    n = evidence["slide_setback_from_drawer_front_mm"]
+    return [{"label": "Corrediça da gaveta — recuo de instalação",
+             "status": "Cota de ferragem • sem modelo 3D",
+             "note": f"Pág. {evidence['page']}: recuo de {n} mm da corrediça em relação à frente da gaveta. "
+                     "A medida não posiciona a gaveta no móvel. Para isso, importe um corte cotado "
+                     "que mostre a distância entre a frente do móvel e a frente da caixa.",
+             "focus": evidence["focus"], "draft": None, "diagnostic": True,
+             "hardware_note": evidence}]
+
+
 def review_page(page, tessdata):
     """Return evidence only when two embedded OCR renderings agree."""
     if not tessdata or not (Path(tessdata)/"por.traineddata").is_file() or page.rotation:
