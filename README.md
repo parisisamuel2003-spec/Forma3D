@@ -57,6 +57,9 @@ Remove-Item Env:FORMA3D_LOCAL_AI_ROOT
 ```
 
 A configuração vale para essa sessão. Não altera a instalação estável.
+Se a raiz explícita contiver a pasta opcional `ollama-local`, só o
+processo Ollama usa essa pasta como perfil. Não altere `USERPROFILE`
+ao abrir o Forma3D; ele precisa do perfil normal para escolher arquivos.
 Se o pacote estiver incompleto, a candidata avisa e não tenta baixar outra
 cópia. Não aponta para um serviço remoto e não muda o modelo padrão.
 
@@ -74,7 +77,9 @@ não instala modelos e não recorre ao 9B em silêncio. Sem essa opção,
 o comportamento padrão continua o mesmo.
 
 Este piloto aceita uma única imagem legível, identificada como chapa
-retangular com vistas frontal e superior. Serve para uma chapa sem
+retangular com vistas frontal e superior. No desenho de teste, os rótulos
+são `CHAPA RETANGULAR ÚNICA`, `VISTA FRONTAL` e `VISTA SUPERIOR`.
+Serve para uma chapa sem
 recortes, furos, ferragens ou vários módulos. A IA sugere largura, altura
 e espessura; as caixas do formulário ficam vazias. Confira as três cotas
 no desenho antes de digitá-las. O app bloqueia a exportação até que elas

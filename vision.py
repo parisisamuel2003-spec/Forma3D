@@ -765,7 +765,7 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             reference=picture.info.get('forma3d_reference_id')
             axes=light_panel_assist.inspect_source(ocr or '')
             if axes is None or not isinstance(reference,uuid.UUID):
-                raise ValueError('Modo leve: abra uma imagem nítida de um painel retangular, com vistas frontal e superior identificadas.')
+                raise ValueError('Modo leve: use uma imagem legível com o título CHAPA RETANGULAR ÚNICA e os rótulos VISTA FRONTAL e VISTA SUPERIOR.')
             conflicts=[light_panel_assist.LABELS[k] for k,values in axes.items() if len(values)>1]
             if conflicts:
                 raise ValueError('Cotas conflitantes na leitura da referência: '+', '.join(conflicts)+'. Abra uma imagem com a cota correta.')

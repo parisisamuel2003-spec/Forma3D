@@ -100,6 +100,12 @@ def endpoint():
         # The existing bundle belongs to another installation; don't clean its blobs
         # or persist the user's document prompts through inherited debug settings.
         env.update(OLLAMA_NOPRUNE='1', OLLAMA_DEBUG_LOG_REQUESTS='0')
+    if configured is not None and (private:=configured/'ollama-local').is_dir():
+        # Isolate only the child; changing the app profile breaks Windows file dialogs.
+        private=private.resolve()
+        if not private.is_relative_to(configured.resolve()):
+            raise RuntimeError('A pasta ollama-local deve ficar dentro do pacote de IA.')
+        env.update(USERPROFILE=str(private),HOME=str(private))
     if light: env['OLLAMA_CONTEXT_LENGTH']='2048'
     _process=subprocess.Popen([str(executable),'serve'],cwd=str(executable.parent),env=env,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))

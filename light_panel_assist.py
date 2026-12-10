@@ -15,8 +15,9 @@ QUESTIONS = {
     'espessura_mm': 'Qual é a espessura confirmada do painel, em mm?',
 }
 LABELS = {'largura_mm': 'largura', 'altura_mm': 'altura', 'espessura_mm': 'espessura'}
+FORM_LABELS = {q: LABELS[key].capitalize() + ' (mm)' for key,q in QUESTIONS.items()}
 PARSE_FIELDS = {'largura_mm': 'largura_mm', 'altura_mm': 'altura_mm', 'espessura_mm': 'chapa_mm'}
-HEADER = re.compile(r'^(?:painel retangular\s*\|\s*chapa\b.*|painel\s*[-:–]\s*uma chapa retangular|chapa retangular unica)$')
+HEADER = re.compile(r'^(?:painel retangular\s*(?:\||[-:–])\s*chapa unica|painel\s*[-:–]\s*uma chapa retangular|chapa retangular unica)$')
 UNSUPPORTED = re.compile(r'\b(?:arm[aá]rio|estante|gavetas?|ganchos?|dobradi[cç]as?|ferragens?|perfurad\w*|inclinad\w*)\b')
 EXPLICIT = re.compile(r'^\s*(largura|altura|espessura)(?: total| da chapa| do painel)?\s*[:=–-]\s*(.+)$')
 AMOUNT = re.compile(r'(?<![\d.,+-])(\d+(?:[.,]\d+)?)\s*(mm|cm|m)\b')

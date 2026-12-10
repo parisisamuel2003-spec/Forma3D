@@ -40,6 +40,14 @@ class LightPanelReviewTest(unittest.TestCase):
         read.assert_called_once()
         return result
 
+    def test_title_variant_and_compact_labels_preserve_review_scope(self):
+        source=SOURCE.replace('|','-')
+        self.assertIsNotNone(assist.inspect_source(source))
+        self.assertIsNone(assist.inspect_source(source.replace('CHAPA ÚNICA','CHAPAS MÚLTIPLAS')))
+        self.assertIsNone(assist.inspect_source(source+'\nFerragens'))
+        self.assertEqual(list(assist.FORM_LABELS.values()),['Largura (mm)','Altura (mm)','Espessura (mm)'])
+        self.assertEqual(set(assist.FORM_LABELS),set(assist.QUESTIONS.values()))
+
     def test_proposals_do_not_create_pieces_or_confirm_export(self):
         state={}
         result=self.review(picture(),state)

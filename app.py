@@ -8,6 +8,7 @@ from engine import Spec, TYPES, build, skp, dxf, stl, cutlist, parse_geometry, g
 from vision import load_reference, analyze, unique_parts_table_page
 from cabinet import FIELDS as CABINET_FIELDS, input_fields, collect_replies
 from runtime import needs_setup
+from light_panel_assist import FORM_LABELS as LIGHT_PANEL_LABELS
 from drawing import shapes,fit,pdf
 from visual_draft import provisional
 from part_recovery import answer_updates
@@ -867,13 +868,13 @@ class App(tk.Tk):
         self.resume_btn.pack(side='left',pady=(4,0))
         if first is not None: first.focus_set()
 
-    def show_questions(self,questions,*,preview_first=False,offer_cabinet=False):
+    def show_questions(self,questions,*,preview_first=False,offer_cabinet=False,compact_labels=None):
         prior=self.ai_session.get('reply_fields',{})
         self.clear_questions()
         unique=list(dict.fromkeys(q.strip() for q in questions if q.strip()))
         view_requests=[q for q in unique if re.match(r'^(?:envie|adicione|anexe|forneça)\s+(?:(?:a|uma|outra|um|o)\s+)?(?:vista|imagem|referência|foto|pdf|desenho)\b',q,re.I)]
         measures=[q for q in unique if q not in view_requests]
-        self.show_detail_actions(112 if len(unique)<=1 else 140)
+        self.show_detail_actions(154 if compact_labels else (112 if len(unique)<=1 else 140))
         title=('Falta uma referência' if view_requests else 'Falta uma cota') if len(unique)==1 else 'Para completar o modelo'
         ttk.Label(self.questions_panel,text=title,style='Section.TLabel').pack(anchor='w')
         for question in view_requests:
@@ -890,7 +891,7 @@ class App(tk.Tk):
         for question in measures:
             line=ttk.Frame(area.body); line.pack(fill='x',pady=(0,3),padx=(0,5))
             line.columnconfigure(0,weight=3); line.columnconfigure(1,weight=2)
-            label=ttk.Label(line,text=question,wraplength=270)
+            label=ttk.Label(line,text=(compact_labels or {}).get(question,question),wraplength=270)
             label.grid(row=0,column=0,sticky='w',padx=(0,7))
             value=tk.StringVar(value=prior.get(question,'')); self.answers[question]=value
             entry=ttk.Entry(line,textvariable=value,width=14)
@@ -1004,7 +1005,7 @@ class App(tk.Tk):
             if questions:
                 if data.get('light_panel_review'):
                     self.confirm.set(False)
-                    self.show_questions(questions,offer_cabinet=False)
+                    self.show_questions(questions,offer_cabinet=False,compact_labels=LIGHT_PANEL_LABELS)
                     self.ai_btn.configure(text='Continuar com as cotas digitadas')
                     self.status.set('Modo leve: confira as três cotas antes de gerar a prévia.')
                     self.note('\n'.join(warnings))

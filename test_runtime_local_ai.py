@@ -68,6 +68,18 @@ class LocalAIBundleTest(unittest.TestCase):
         self.install.assert_not_called()
         self.pull.assert_not_called()
 
+    def test_home_isolated_only_for_child_inside_explicit_bundle(self):
+        private=self.engine/'ollama-local'
+        private.mkdir()
+        self.tags([{'name': runtime.MODEL}])
+        with patch.dict(os.environ,{'USERPROFILE':'parent-profile','HOME':'parent-home'}):
+            runtime.endpoint()
+            env=self.spawn.call_args.kwargs['env']
+            self.assertEqual(env['USERPROFILE'],str(private.resolve()))
+            self.assertEqual(env['HOME'],str(private.resolve()))
+            self.assertEqual(os.environ['USERPROFILE'],'parent-profile')
+            self.assertEqual(os.environ['HOME'],'parent-home')
+
     def test_missing_tag_shuts_down_without_download(self):
         (self.app / 'bootstrap.flag').touch()
         self.tags([{'name': 'alternate'}])
