@@ -2,10 +2,11 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import fitz
 from openskp import SkpFile
-from shaker_shelf_qa import inspect, save
+from shaker_shelf_qa import _spans, inspect, save
 
 PDF = os.getenv("FORMA3D_QA_SHAKER")
 
@@ -28,6 +29,29 @@ class ShakerShelfTests(unittest.TestCase):
             for axis,size in zip("xyz",(431.8,165.1,12.7),strict=True):
                 positions=[getattr(v,axis) for v in part.vertices.values()]
                 self.assertAlmostEqual((max(positions)-min(positions))*25.4,size)
+
+    def test_translated_and_resized_views_still_read_with_changed_page_numbers(self):
+        with fitz.open(PDF) as src, fitz.open() as doc:
+            baseline=inspect(src)
+            doc.new_page(width=810,height=960)
+            for i,scale in zip(range(18,21),(.79,.87,.73),strict=True):
+                page=doc.new_page(width=810,height=960)
+                dx,dy=i*3,i*2
+                page.show_pdf_page(fitz.Rect(dx,dy,dx+648*scale,dy+774*scale),src,i)
+            result=inspect(doc)
+        self.assertEqual(result["source_pages"],[2,3,4])
+        self.assertEqual(result["pieces"],baseline["pieces"])
+
+    def test_conflicting_native_label_does_not_pass_closed_chain(self):
+        def changed(page,font):
+            spans = _spans(page,font)
+            if font=="Matthand":
+                spans = [(('6ø"' if t=='5ø"' and r.y0>570 else t),r,sz)
+                         for t,r,sz in spans]
+            return spans
+        with fitz.open(PDF) as doc, patch("shaker_shelf_qa._spans",side_effect=changed):
+            with self.assertRaisesRegex(ValueError,"cadeia vertical"):
+                inspect(doc)
 
     def test_one_missing_or_conflicting_label_blocks_output(self):
         for replacement in ("","6"):

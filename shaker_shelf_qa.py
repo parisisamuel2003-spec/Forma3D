@@ -9,55 +9,99 @@ from engine import parse_geometry, skp
 from export_files import free_stem, write_new_file
 
 
-def _words(page, box):
-    return [w[4] for w in sorted(page.get_text("words", clip=fitz.Rect(box)), key=lambda w: w[0])]
+def _spans(page, font):
+    flags = fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
+    return [(span["text"].strip(),fitz.Rect(span["bbox"]),span["size"])
+            for block in page.get_text("dict",flags=flags)["blocks"]
+            for line in block.get("lines",[])
+            for span in line["spans"] if span["font"]==font]
 
 
-def _cut_row(page, y, name):
-    number, *tail = _words(page, (80, y, 325, y+12))
-    labels, dims = tail[:-3], tail[-3:]
-    if " ".join(labels) != name or int(number) != 2:
-        raise ValueError("Linha da lista não confirmada.")
-    # This edition separates the integer and fraction in print but joins them in PDF text.
+def _cut_page_rows(page):
+    headers = _spans(page,"StoneSans-Semibold")
+    cells = _spans(page,"StoneSans")
+    def header(label):
+        (match,) = (r for t,r,_ in headers if t==label)
+        return match
+    units, qty = header("SIZES (INCHES)"), header("NO.")
+    material = header("MATERIAL")
+    cols = [header(name) for name in ("T","W","L")]
+    mids = [r.x0+r.width/2 for r in cols]
+    if not (qty.x1<mids[0]<mids[1]<mids[2]<material.x0 and
+            all(c.y0>units.y0 for c in cols)):
+        raise ValueError("Cabeçalhos da lista não confirmados.")
+    cuts = [(mids[0]+mids[1])/2,(mids[1]+mids[2])/2]
+    bounds = [mids[0]-(cuts[0]-mids[0]),*cuts,mids[2]+(mids[2]-cuts[1])]
+
     def inch(token):
         if token.isascii() and token.isdecimal():
             return F(token)
-        m = re.fullmatch(r"(\d*?)(\d)⁄(\d)", token)
+        m = re.fullmatch(r"(\d*?)(\d)⁄(\d)",token)
         if not m:
             raise ValueError("Fração da lista não confirmada.")
-        whole, n, d = m.groups()
-        if not 0 < int(n) < int(d):
+        whole,n,d = m.groups()
+        if not 0<int(n)<int(d):
             raise ValueError("Fração inválida.")
-        return F(whole or "0") + F(int(n), int(d))
-    return tuple(map(inch, dims))
+        return F(whole or "0")+F(int(n),int(d))
+
+    result = []
+    for label in ("Sides","Inside top & bottom","Shelves"):
+        (row,size), = ((r,sz) for t,r,sz in cells if t==label and r.y0>cols[0].y1)
+        line = sorted(((r.x0+r.width/2,t) for t,r,_ in cells if abs(r.y0-row.y0)<size*.30))
+        count, = (t for x,t in line if qty.x0<=x<=qty.x1)
+        if count!="2" or not row.x1<bounds[0]:
+            raise ValueError("Linha da lista não confirmada.")
+        result.append(tuple(inch("".join(t for x,t in line if lo<=x<hi))
+                            for lo,hi in zip(bounds,bounds[1:])))
+    return result
 
 
 def _profile_sizes(page):
-    # Boxes mark explicit dimension labels from the reviewed elevation/profile.
-    # Coordinates locate text only; they are never used as measuring scale.
-    def one(box, allow_half=False):
-        token, = _words(page, box)
-        m = re.fullmatch(r'(\d+)(ø?)"', token)
-        if not m or (m[2] and not allow_half):
-            raise ValueError("Cota do perfil não confirmada.")
-        # In this page font, ø renders as the half-inch fraction (visually verified).
-        return F(m[1]) + (F(1,2) if m[2] else 0)
-
-    return (one((198,672,226,685)), one((380,505,396,517)),
-            one((516,244,537,254)), one((499,254,518,265), True),
-            tuple(one((572,y,590,y+11), True) for y in (406,495,588)))
+    spans = _spans(page,"Matthand")
+    images = [fitz.Rect(info["bbox"]) for info in page.get_image_info()]
+    def view(label):
+        (r,) = (r for t,r,_ in spans if t==label)
+        mid = r.x0+r.width/2
+        # Attach a view label to its own drawing, not to absolute page coordinates.
+        (img,) = (im for im in images if im.x0<mid<im.x1 and
+                  -.025<(r.y0-im.y1)/im.height<.065 and im.height>im.width)
+        return img
+    profile,elevation = view("Profile"),view("Elevation")
+    if profile.x0<elevation.x1:
+        raise ValueError("Perfil e elevação sobrepostos.")
+    def labels(img, xr, yr, half=False):
+        results=[]
+        for t,r,_ in spans:
+            x,y=((r.x0+r.width/2-img.x0)/img.width,(r.y0+r.height/2-img.y0)/img.height)
+            m=re.fullmatch(r'(\d+)(ø?)"',t)
+            if m and (half or not m[2]) and xr[0]<x<xr[1] and yr[0]<y<yr[1]:
+                # Meaning of the legacy glyph is scoped to this reviewed font/layout.
+                value=F(m[1])+(F(1,2) if m[2] else 0)
+                results.append((y,x,value))
+        return sorted(results)
+    top,inner = labels(profile,(.2,.8),(0,.12),True)
+    gaps = labels(profile,(.80,1),(.34,.86),True)
+    if len(gaps)!=3 or max(t[1] for t in gaps)-min(t[1] for t in gaps)>.015:
+        raise ValueError("Cadeia de cotas verticais não confirmada.")
+    body,trim = labels(elevation,(.2,.8),(.93,1))
+    (height,) = labels(elevation,(.93,1),(.32,.84))
+    if not (top[2]>inner[2] and trim[2]>body[2]):
+        raise ValueError("Cotas de corpo e acabamento não confirmadas.")
+    return body[2],height[2],top[2],inner[2],tuple(g[2] for g in gaps)
 
 
 def inspect(doc):
-    if doc.needs_pass or len(doc) not in (3,36):
+    if doc.needs_pass or not 3<=len(doc)<=50:
         raise ValueError("Edição do plano não reconhecida.")
-    text, cut, graphic = (doc[i] for i in ((0,1,2) if len(doc)==3 else (18,19,20)))
-    if any(p.rotation or tuple(p.rect)!=(0,0,648,774) for p in (text,cut,graphic)):
+    pages = [(p.number,p.get_text()) for p in doc]
+    (start,) = (i for i in range(len(doc)-2)
+                if "Making a Strong Case" in pages[i][1]
+                and all("Shaker Hanging Cabinet" in pages[j][1] for j in (i+1,i+2))
+                and "SIZES (INCHES)" in pages[i+1][1]
+                and {"Plan","Elevation","Profile"}<=set(pages[i+2][1].split()))
+    text,cut,graphic = (doc[i] for i in (start,start+1,start+2))
+    if any(p.rotation for p in (text,cut,graphic)):
         raise ValueError("Páginas de referência não reconhecidas.")
-    if any("Shaker Hanging Cabinet" not in p.get_text() for p in (cut,graphic)):
-        raise ValueError("A lista e a vista não são do mesmo móvel.")
-    if not {"Plan","Elevation","Profile"} <= set(graphic.get_text().split()):
-        raise ValueError("Vistas de referência ausentes.")
     prose = " ".join(text.get_text().split())
     if not re.search(r"front edges of the top, bottom and shelves perfectly flush with the front edge of the side pieces",prose):
         raise ValueError("Alinhamento das frentes não demonstrado.")
@@ -65,9 +109,7 @@ def inspect(doc):
     if not m:
         raise ValueError("Profundidade lateral do encaixe ausente.")
     groove=F(int(m[1]),int(m[2]))
-    st, sd, sh = _cut_row(cut,575,"Sides")
-    bt, bd, bw = _cut_row(cut,587,"Inside top & bottom")
-    pt, pd, pw = _cut_row(cut,599,"Shelves")
+    (st,sd,sh),(bt,bd,bw),(pt,pd,pw) = _cut_page_rows(cut)
     w, h, d, inner_d, gaps = _profile_sizes(graphic)
     if not (0<groove<st and pw==bw==w-2*(st-groove) and sh==h
             and pd==bd==inner_d<sd==d and min(gaps)>0 and sum(gaps)+2*pt+2*bt==h):
