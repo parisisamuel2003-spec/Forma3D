@@ -1,12 +1,17 @@
 from engine import FACES
 
+def _is_front_face(name):
+    name=name.casefold().strip().removeprefix('revisao nao fabricar - ')
+    words=name.split()
+    return bool(words and (words[0]=='porta' or words[-1]=='frente'))
+
 def shapes(parts, yaw=.65, pitch=.38, hide=False):
     import math
     c,s=math.cos(yaw),math.sin(yaw); cp,sp=math.cos(pitch),math.sin(pitch)
     def proj(p):
         x,y,z=p; u=c*x+s*y; v=-s*x+c*y
         return u,cp*z+sp*v,cp*v-sp*z
-    parts=[p for p in parts if not(hide and (p.name.startswith('Porta') or p.name.endswith('frente')))]
+    parts=[p for p in parts if not(hide and _is_front_face(p.name))]
     view=(s*cp,-c*cp,sp); deps=[set() for _ in parts]
     for i,a in enumerate(parts):
         for j in range(i+1,len(parts)):

@@ -1193,7 +1193,26 @@ class App(tk.Tk):
                     data['projection_trace']=trace
             if f: Path(f).write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf8');self.status.set('Projeto salvo')
         except Exception as e:self.error(e)
+    def clear_project_reference(self):
+        # Project JSON stores geometry and lineage, not the previous session's drawing.
+        self.path=self.im=self.thumb=self.reference_preview=None
+        self.text=''
+        self.reference_revision+=1
+        self.page.set('1')
+        self.extra_views.clear()
+        self.views_status.set('Frente, lateral e superior • mesmo móvel')
+        for value in self.user_dimensions.values(): value.set('')
+        self.instructions.delete('1.0','end')
+        self.ref.delete('all')
+        self.ref.create_text(160,56,text='Referência não incluída no projeto',fill='#607085')
+        if self.reference_options.winfo_manager(): self.toggle_reference_options()
+        self.hide.set(False)
+        self.yaw,self.pitch,self.last=.65,.38,None
+        self.progress_finish('stale')
+        self.ai_btn.configure(text='Gerar 3D')
+
     def open_project(self):
+        if self.busy: return self.error('Aguarde a análise atual antes de abrir outro projeto.')
         f=filedialog.askopenfilename(filetypes=[('Projeto Forma3D','*.json')])
         if not f:return
         try:
@@ -1201,17 +1220,28 @@ class App(tk.Tk):
             if 'pieces' in data:
                 spec,parts,questions,warnings=parse_geometry(data)
                 if questions: raise ValueError('Projeto incompleto.')
-                self.analysis_revision+=1; self.ai_session={}; self.visual_draft=None; self.clear_questions()
-                self.preview_meta=data.get('cabinet_preview') if isinstance(data.get('cabinet_preview'),dict) else None
+                preview_meta=data.get('cabinet_preview') if isinstance(data.get('cabinet_preview'),dict) else None
                 review_only=data.get('review_only') is True
+                self.clear_project_reference()
+                self.analysis_revision+=1; self.ai_session={}; self.visual_draft=None; self.clear_questions()
+                self.preview_meta=preview_meta
                 if review_only:
                     self.visual_draft={'kind':'measured_parts','model':data}
                 self.spec=spec;self.parts=parts;self.confirm.set(False);self.render()
                 if self.preview_meta: self.show_cabinet(self.preview_meta,manual=True)
-                self.note(('PRÉVIA • não usar para fabricação.\n'+'\n'.join(warnings)) if self.preview_meta or review_only else 'Projeto de peças individuais aberto.');return
-            s=Spec(**data);s.validate()
+                self.note(('PRÉVIA • não usar para fabricação.\n'+'\n'.join(warnings)) if self.preview_meta or review_only else 'Projeto de peças individuais aberto.')
+                self.status.set(f'Projeto aberto • {len(parts)} peça(s)'+(' • somente para revisão' if self.preview_meta or review_only else ''))
+                return
+            s=Spec(**data); parts=build(s)
+            self.clear_project_reference()
+            self.analysis_revision+=1; self.ai_session={}; self.clear_questions()
+            self.visual_draft=self.preview_meta=None
             for k,v in self.vars.items():v.set(str(getattr(s,k)))
-            self.fundo.set(s.fundo);self.generate();self.confirm.set(False)
+            self.fundo.set(s.fundo);self.confirm.set(False)
+            self.spec,self.parts=s,parts
+            self.render()
+            self.note('Projeto paramétrico aberto. Confira as cotas antes de exportar.')
+            self.status.set(f'Projeto aberto • {len(parts)} peça(s)')
         except Exception as e:self.error(e)
     def export_reference_volume(self):
         if self.busy: return self.error('A análise ainda está em andamento.')

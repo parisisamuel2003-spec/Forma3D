@@ -144,7 +144,8 @@ class ScheduledCabinetTests(unittest.TestCase):
         spec,parts=self.model_equals_checklist(result)
         fake=SimpleNamespace(ai_session=ses,visual_draft=result["visual_draft"],spec=spec,parts=parts,
                              preview_meta=None,status=Mock(),error=Mock(),
-                             analysis_revision=0,clear_questions=Mock(),confirm=Mock(),render=Mock(),note=Mock())
+                             busy=False,analysis_revision=0,clear_project_reference=Mock(),clear_questions=Mock(),
+                             confirm=Mock(),render=Mock(),note=Mock())
         with patch("app.filedialog.asksaveasfilename",return_value=str(file)):
             App.save_project(fake)
         saved=json.loads(file.read_text(encoding="utf-8"))
@@ -156,6 +157,8 @@ class ScheduledCabinetTests(unittest.TestCase):
         with patch("app.filedialog.askopenfilename",return_value=str(file)):
             App.open_project(fake)
         fake.error.assert_not_called()
+        fake.clear_project_reference.assert_called_once()
+        fake.status.set.assert_called_with('Projeto aberto • 8 peça(s) • somente para revisão')
         self.assertEqual(fake.visual_draft["kind"],"measured_parts")
         self.assertEqual(fake.visual_draft["model"]["projection_trace"],saved["projection_trace"])
         self.assertEqual([(tuple(p.xyz),tuple(p.size)) for p in fake.parts],EXPECTED)
