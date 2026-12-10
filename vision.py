@@ -24,6 +24,7 @@ import trf1_shelf_scan_qa
 import volta_glass_scan_qa
 import ucad_shelf_review
 import inch_fixed_shelf_diagnostic
+import classic_oak_dado_review
 import coded_panel_table
 import visual_panel_table
 import cabinet_outline_anchors
@@ -100,7 +101,8 @@ def load_reference(path,page=0):
             # Evidence is attached to this exact rasterized native page.
             if native_text.strip() and (shelf_entries:=pine_bookcase_review.entries(doc)
                     or inch_bookcase_cut_review.entries(doc) or shaker_shelf_qa.entries(doc,full_text)
-                    or ucad_shelf_review.entries(doc,page) or inch_fixed_shelf_diagnostic.entries(doc,page)):
+                    or ucad_shelf_review.entries(doc,page) or inch_fixed_shelf_diagnostic.entries(doc,page)
+                    or classic_oak_dado_review.entries(doc,page,drawing_text)):
                 im.info['forma3d_catalog_items']=shelf_entries
             if page in (27,28) and not im.info.get('forma3d_catalog_items'):
                 tess=Path(os.environ.get("FORMA3D_TESSDATA") or app_root()/"tessdata")

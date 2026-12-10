@@ -115,3 +115,42 @@ def inspect(doc, page_index, view):
         mm(overall_h-offset) for offset in reversed(from_top)),
         "left_offset_mm":mm(side_t-Fraction(3,8)),"front_offset_mm":mm(1),
         "actual_thickness_confirmed":False,"technical_export_allowed":False}
+
+
+def locate_side_view(page):
+    """Derive the known diagram region from its two-line title, not page origin."""
+    title=page.search_for("Side Panel")
+    subtitle=page.search_for("(Inside View)")
+    if len(title)!=1 or len(subtitle)!=1:
+        return None
+    a,b=title[0],subtitle[0]
+    if abs(a.x0-b.x0)>.5 or not -2 <= b.y0-a.y1 <= 2:
+        return None
+    view=fitz.Rect(b.x0-11.76,b.y1-.02,b.x0+144,b.y1+287)
+    return view if page.rect.contains(view) else None
+
+
+def entries(doc,page_index,full_text):
+    if (not full_text or len(full_text)>12000 or "(Inside View)" not in full_text
+            or "MATERIAL LIST  (Bookcase)" not in full_text or "MATERIAL LIST  (Jig)" not in full_text):
+        return []
+    view=locate_side_view(doc[page_index])
+    try:
+        report=inspect(doc,page_index,view) if view else None
+    except (OSError,RuntimeError,ValueError):
+        report=None
+    common={"label":"Estante Classic Oak — quatro encaixes","diagnostic":True,
+            "bookcase_unverified":True,"draft":None,"focus":None}
+    if not report:
+        return [{**common,"status":"Vista encontrada • encaixes não confirmados",
+                 "note":"Confira a vista lateral completa, as linhas de cota e a página anterior de montagem. Nenhum SKP liberado."}]
+    def fmt(mm):
+        return f"{float(mm):.4f}".rstrip("0").rstrip(".").replace(".",",")
+    heights=" / ".join(map(fmt,report["nominal_dado_top_heights_mm"]))
+    t=fmt(report["nominal_size_mm"][2])
+    return [{**common,"classic_oak_dado_review":True,
+             "status":"Quatro encaixes lidos • espessura real pendente",
+             "note":f"O topo cotado dos quatro encaixes fica a {heights} mm da base das pernas. "
+                    f"Recuo frontal de {fmt(report['front_offset_mm'])} mm e posição lateral de "
+                    f"{fmt(report['left_offset_mm'])} mm. O compensado de {t} mm é nominal: confirme "
+                    "a espessura real e em qual borda do encaixe a chapa apoia. Nenhum SKP liberado."}]
