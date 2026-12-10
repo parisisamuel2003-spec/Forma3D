@@ -378,3 +378,8 @@ Próxima etapa: extrair essas âncoras da planta/frente/corte com vínculo a lin
 
 - O leitor do armário Shaker encontra as três páginas consecutivas pelos títulos de instrução, lista e vista. Tabela ancorada nos cabeçalhos T/W/L e no nome da peça; cotas do perfil/elevação vinculadas aos desenhos e seus rótulos. As posições relativas separam as cadeias de cotas; nenhuma distância gráfica vira medida de madeira. A codificação legada de ½ continua restrita à fonte deste documento.
 - O PDF original e a mesma folha deslocada/redimensionada em um PDF com outra paginação produziram as mesmas duas prateleiras. Retirar uma cota e contradizer o valor de uma das três folgas impediram a saída; SKP original conferido no OpenSKP. 135 testes passaram na nuvem. Ainda é QA de um layout, não importação universal, nem instalação em Windows.
+
+## 10/12 08h30 (MS): prateleiras Shaker ligadas à tela de importação
+
+- A página reconhecida pelo título, como a p.21 do [PDF original](https://www.popularwoodworking.com/app/uploads/2010/10/Mar04WM.pdf#page=21), abre a revisão nativa quando o mesmo PDF contém instruções, lista e desenho. Nenhum uso de IA. O app mostra apenas duas prateleiras posicionadas e indica as páginas de origem. O botão separado pede confirmação e grava um SKP de revisão com origem da caixa, sem o armário completo.
+- Teste com PDF original + callbacks de interface simulados: OpenSKP recuperou duas definições editáveis com origem X=12,7, Y=0 e Z=158,75/311,15 mm. Botão desatualizado após mudar a referência não grava. A página isolada sem lista fica em diagnóstico, sem modelo. O botão geral de exportação técnica segue bloqueado. 137 testes passaram no Linux; sem validação no SketchUp oficial e sem uso do Dell.

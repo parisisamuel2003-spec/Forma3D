@@ -445,21 +445,32 @@ class App(tk.Tk):
             if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
             if items[index].get('hardware_note') or items[index].get('bookcase_unverified'):
                 return
-            if model:=items[index].get('bookcase_review'):
-                from pine_bookcase_review import save_model
+            bookcase=items[index].get('bookcase_review')
+            shaker=items[index].get('shaker_shelf_review')
+            if bookcase or shaker:
+                if bookcase:
+                    from pine_bookcase_review import save_model
+                    title='Salvar estante para revisão'
+                    notice='O SKP inclui oito chapas. A espessura do fundo é nominal. Não inclui ferragens ou furos.'
+                    result_title='Estante de revisão'
+                else:
+                    from shaker_shelf_qa import save_model
+                    title='Salvar prateleiras para revisão'
+                    notice='O SKP inclui apenas as duas prateleiras posicionadas, sem o restante do armário.'
+                    result_title='Prateleiras para revisão'
                 def active():
                     return revision==self.analysis_revision and not self.busy and menu.current()==index
-                if not messagebox.askyesno('Salvar estante para revisão',
-                    'O SKP inclui oito chapas. A espessura do fundo é nominal. Não inclui ferragens ou furos e não serve para fabricação. Salvar?',parent=self) or not active():
+                if not messagebox.askyesno(title,
+                    notice+' Não serve para fabricação. Salvar?',parent=self) or not active():
                     return
                 folder=filedialog.askdirectory(title='Pasta do SKP de revisão',parent=self)
                 if not folder or not active():
                     return
                 try:
-                    path=save_model(model,Path(folder))
+                    path=save_model(bookcase or shaker,Path(folder))
                 except (OSError,ValueError,RuntimeError) as exc:
                     return self.error(exc)
-                messagebox.showinfo('Estante de revisão',f'SKP salvo: {path.name}',parent=self)
+                messagebox.showinfo(result_title,f'SKP salvo: {path.name}',parent=self)
                 return
             if evidence:=items[index].get('drawer_measurements'):
                 return self.export_drawer_box_review(evidence,lambda:
@@ -646,12 +657,14 @@ class App(tk.Tk):
             blank=(draft or {}).get('native_reference_volume')=='chapa'
             drawer=entry.get('drawer_measurements')
             bookcase=entry.get('bookcase_review')
+            shaker=entry.get('shaker_shelf_review')
             export_ref.configure(text='Salvar estante para revisão (.skp)' if bookcase else
+                                 'Salvar prateleiras para revisão (.skp)' if shaker else
                                  'Salvar caixa para revisão (.skp)' if drawer else
                                  'Salvar prateleira posicionada (.skp)' if index in positions else
                                  'Salvar peças para revisão (.skp)' if detail else
                                  'Salvar chapa para revisão (.skp)' if blank else 'Salvar volume de referência (.skp)')
-            export_ref.state(['!disabled' if bookcase or drawer or index in positions or detail or reference_box(draft) else 'disabled'])
+            export_ref.state(['!disabled' if bookcase or shaker or drawer or index in positions or detail or reference_box(draft) else 'disabled'])
             axis_btn.state(['!disabled' if entry.get('axis_order_mm') else 'disabled'])
             attach_btn.state(['!disabled' if entry.get('linked_caption') else 'disabled'])
             if front_btn: front_btn.state(['!disabled' if entry.get('drawer_front') else 'disabled'])
@@ -681,7 +694,7 @@ class App(tk.Tk):
 
         if len(items)==1 and (0 in verified_details or items[0].get('drawer_measurements')
                               or items[0].get('hardware_note') or items[0].get('bookcase_review')
-                              or items[0].get('bookcase_unverified')):
+                              or items[0].get('bookcase_unverified') or items[0].get('shaker_shelf_review')):
             menu.current(0)
             selected(None)
 

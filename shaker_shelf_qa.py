@@ -126,9 +126,37 @@ def inspect(doc):
                       for i,z in enumerate(levels,1)]}
 
 
+def entries(doc, page_text):
+    """Use only an explicitly selected page titled for this cabinet."""
+    if "shaker hanging cabinet" not in " ".join(page_text.casefold().split()):
+        return []
+    entry = {"label":"Armário Shaker — prateleiras", "focus":None,
+             "diagnostic":True, "draft":None}
+    try:
+        model = inspect(doc)
+    except (ValueError, RuntimeError):
+        return [{**entry,"bookcase_unverified":True,
+                 "status":"Armário identificado • posições não confirmadas",
+                 "note":"Importe a lista, o perfil cotado e as instruções de montagem no mesmo PDF. "
+                        "Se as cotas divergirem, confira o original. Nenhum SKP liberado."}]
+    pages = ", ".join(map(str,model["source_pages"]))
+    return [{**entry,"shaker_shelf_review":model,"draft":{"kind":"partial","model":model},
+             "status":"2 prateleiras posicionadas • revisão",
+             "note":f"Cotas nas páginas {pages}. A origem corresponde à base da caixa. "
+                    "O modelo não inclui o restante do armário e não serve para fabricação."}]
+
+
 def save(pdf, folder):
     with fitz.open(pdf) as doc:
         model = inspect(doc)
+    return save_model(model,folder)
+
+
+def save_model(model, folder):
+    if (model.get("technical_export_allowed") is not False
+            or len(model.get("source_pages",[]))!=3
+            or len(model.get("pieces",[]))!=2):
+        raise ValueError("Prateleiras não confirmadas para revisão.")
     spec,parts,questions,_ = parse_geometry(model)
     if questions or len(parts)!=2:
         raise ValueError("Prateleiras não confirmadas.")
