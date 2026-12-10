@@ -8,6 +8,7 @@ import re
 
 import fitz
 from inch_fixed_shelf_diagnostic import _inch
+from shelf_review_export import save_placed_shelves
 
 
 def _dark(c):
@@ -114,7 +115,7 @@ def inspect(doc, page_index, view):
     return {"nominal_size_mm":tuple(map(mm,(w,d,t))),"nominal_dado_top_heights_mm":tuple(
         mm(overall_h-offset) for offset in reversed(from_top)),
         "left_offset_mm":mm(side_t-Fraction(3,8)),"front_offset_mm":mm(1),
-        "actual_thickness_confirmed":False,"technical_export_allowed":False}
+        "leg_height_mm":mm(overall_h), "actual_thickness_confirmed":False,"technical_export_allowed":False}
 
 
 def locate_side_view(page):
@@ -148,9 +149,36 @@ def entries(doc,page_index,full_text):
         return f"{float(mm):.4f}".rstrip("0").rstrip(".").replace(".",",")
     heights=" / ".join(map(fmt,report["nominal_dado_top_heights_mm"]))
     t=fmt(report["nominal_size_mm"][2])
-    return [{**common,"classic_oak_dado_review":True,
+    return [{**common,"classic_oak_dado_review":True, "dado_review_answers":report,
              "status":"Quatro encaixes lidos • espessura real pendente",
              "note":f"O topo cotado dos quatro encaixes fica a {heights} mm da base das pernas. "
                     f"Recuo frontal de {fmt(report['front_offset_mm'])} mm e posição lateral de "
                     f"{fmt(report['left_offset_mm'])} mm. O compensado de {t} mm é nominal: confirme "
-                    "a espessura real e em qual borda do encaixe a chapa apoia. Nenhum SKP liberado."}]
+                    "a espessura real e se a face superior coincide com a linha cotada. Somente revisão."}]
+
+
+def place_for_review(report, raw, *, top_aligned):
+    if top_aligned is not True:
+        raise ValueError("Confirme que a face superior de cada chapa coincide com o topo cotado do encaixe.")
+    raw=raw.strip()
+    if not re.fullmatch(r"[0-9]{1,2}(?:[.,][0-9]{1,5})?",raw):
+        raise ValueError("Informe a espessura medida em mm, sem unidade.")
+    actual=Fraction(raw.replace(",","."))
+    w,d,nominal=report["nominal_size_mm"]
+    tops=report["nominal_dado_top_heights_mm"]
+    x,y=report["left_offset_mm"],report["front_offset_mm"]
+    if (report.get("technical_export_allowed") is not False or len(tops)!=4 or
+            min(w,d,nominal,x,y)<=0 or not 0<tops[0]<tops[-1]<report["leg_height_mm"]):
+        raise ValueError("Os encaixes não estão integralmente confirmados.")
+    if not 0<actual<=nominal or tops[0]<=actual or any(b-a<actual for a,b in zip(tops,tops[1:])):
+        raise ValueError("A espessura informada não cabe no encaixe nominal.")
+    return {"unit":"mm","overall_mm":[float(w),float(d),float(tops[-1]-tops[0]+actual)],
+            "questions":[],"warnings":["Revisão, não fabricar. Espessura informada; sem elementos de apoio."],
+            "pieces":[{"name":f"REVISAO NAO FABRICAR - Prateleira {i} - espessura informada",
+                       "shape":"box","origin_mm":[float(x),float(y),float(top-actual)],
+                       "size_mm":[float(w),float(d),float(actual)]} for i,top in enumerate(tops,1)]}
+
+
+def save_review(folder, report, raw, *, top_aligned):
+    return save_placed_shelves(folder,place_for_review(report,raw,top_aligned=top_aligned),
+                               "Forma3D_REVISAO_NAO_FABRICAR_ClassicOak_4_prateleiras")

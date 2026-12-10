@@ -466,3 +466,9 @@ Próxima etapa: extrair essas âncoras da planta/frente/corte com vínculo a lin
 - Selecionando a p.4 original, a importação local identifica a vista pelo cabeçalho de duas linhas e busca a evidência de montagem na página anterior. O recorte é localizado pelo título no layout conhecido, sem clique ou entrada manual de cotas. Não é um detector universal de vista lateral.
 - A revisão exibe os quatro topos dos rasgos, recuo e posição lateral. O aviso pede a espessura real e confirmação da borda de apoio, sem assumir que a superfície da prateleira coincide com o topo do rasgo. Testado no caminho de importação com IA vetada, modelo vazio e exportação bloqueada. Deslocar e renumerar a página preserva as cotas com a instrução junto; extrair só o desenho não confirma a montagem.
 - 24 testes focados passaram na nuvem. Nenhum SKP ou instalação Windows.
+
+## 10/12 16h (MS): Classic Oak, SKP de revisão condicionado a espessura e alinhamento
+
+- A revisão das quatro chapas usa largura, profundidade, X, Y e Z do topo dos encaixes lidos no PDF. Para salvar, exige espessura medida comum às quatro peças e confirmação de que as faces superiores coincidem com os topos cotados. Calcula Z inferior = topo cotado menos espessura informada, sem preencher espessura pelo valor nominal. Não completa a montagem nem calcula ferramentas, folga de usinagem ou apoios.
+- Pelo botão de revisão com interface simulada, foi testado 18,25 mm **simulado**, não medido em uma peça. O OpenSKP conferiu quatro definições editáveis de 603,25 × 298,45 × 18,25 mm, em X=9,525 e Y=25,4 mm, preservando os quatro níveis superiores. Sem confirmação, valor acima de 19,05 mm, zero, formato inválido ou referência trocada, a exportação é recusada. O SKP e peças indicam que são apenas para revisão.
+- 25 testes focados passaram na nuvem. Sem SketchUp oficial ou alterações no Dell.

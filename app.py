@@ -467,6 +467,28 @@ class App(tk.Tk):
             return self.error(exc)
         messagebox.showinfo('Prateleiras fixas para revisão',f'SKP salvo: {path.name}',parent=self)
 
+    def export_dado_shelf_review(self, evidence, still_selected):
+        from classic_oak_dado_review import place_for_review, save_review
+        if not still_selected() or not messagebox.askyesno(
+                'Conferir topo das chapas',
+                'A face superior de cada prateleira coincide com o topo cotado do encaixe? '
+                'Se estiver abaixo ou sem confirmação, não prossiga. O SKP contém só as chapas, para revisão.',
+                parent=self) or not still_selected():
+            return
+        raw=simpledialog.askstring('Espessura real das quatro chapas',
+                'Informe a espessura medida, igual para as quatro prateleiras, em mm.',parent=self)
+        if raw is None or not still_selected():
+            return
+        try:
+            place_for_review(evidence,raw,top_aligned=True)
+            folder=filedialog.askdirectory(title='Pasta do SKP de revisão',parent=self)
+            if not folder or not still_selected():
+                return
+            path=save_review(folder,evidence,raw,top_aligned=True)
+        except (KeyError,OSError,ValueError,RuntimeError) as exc:
+            return self.error(exc)
+        messagebox.showinfo('Prateleiras para revisão',f'SKP salvo: {path.name}',parent=self)
+
     def show_pdf_caption_items(self, items, revision):
         self.clear_questions()
         self.clear_model()
@@ -486,6 +508,9 @@ class App(tk.Tk):
         def export_selected():
             index=menu.current()
             if revision!=self.analysis_revision or self.busy or not 0<=index<len(items):return
+            if evidence:=items[index].get('dado_review_answers'):
+                return self.export_dado_shelf_review(evidence,lambda:
+                    revision==self.analysis_revision and not self.busy and menu.current()==index)
             if evidence:=items[index].get('kreg_fixed_answers'):
                 return self.export_kreg_fixed_review(evidence,lambda:
                     revision==self.analysis_revision and not self.busy and menu.current()==index)
@@ -708,14 +733,16 @@ class App(tk.Tk):
             bookcase=entry.get('bookcase_review')
             shaker=entry.get('shaker_shelf_review')
             height_answers=entry.get('ucad_shelf_answers') or entry.get('kreg_fixed_answers')
+            dado=entry.get('dado_review_answers')
             export_ref.configure(text='Salvar estante para revisão (.skp)' if bookcase else
                                  'Informar alturas e salvar revisão (.skp)' if height_answers else
+                                 'Informar espessura e salvar revisão (.skp)' if dado else
                                  'Salvar prateleiras para revisão (.skp)' if shaker else
                                  'Salvar caixa para revisão (.skp)' if drawer else
                                  'Salvar prateleira posicionada (.skp)' if index in positions else
                                  'Salvar peças para revisão (.skp)' if detail else
                                  'Salvar chapa para revisão (.skp)' if blank else 'Salvar volume de referência (.skp)')
-            export_ref.state(['!disabled' if bookcase or shaker or height_answers or drawer or index in positions or detail or reference_box(draft) else 'disabled'])
+            export_ref.state(['!disabled' if bookcase or shaker or height_answers or dado or drawer or index in positions or detail or reference_box(draft) else 'disabled'])
             axis_btn.state(['!disabled' if entry.get('axis_order_mm') else 'disabled'])
             attach_btn.state(['!disabled' if entry.get('linked_caption') else 'disabled'])
             if front_btn: front_btn.state(['!disabled' if entry.get('drawer_front') else 'disabled'])

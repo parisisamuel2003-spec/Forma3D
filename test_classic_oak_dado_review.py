@@ -79,3 +79,54 @@ class ClassicOakDadoReview(unittest.TestCase):
                 self.assertEqual(bool(item.get("classic_oak_dado_review")),has_instructions)
                 if not has_instructions:
                     self.assertIn("encaixes não confirmados",item["status"])
+
+    def test_revision_export_needs_real_thickness_and_confirmed_top(self):
+        from openskp import SkpFile
+        from classic_oak_dado_review import place_for_review
+
+        entry=self._offline_import(self.path,3)
+        evidence=entry["dado_review_answers"]
+        for raw,aligned in (("18,25",False),("19,06",True),("0",True),("18 mm",True)):
+            with self.subTest(raw=raw,aligned=aligned),self.assertRaises(ValueError):
+                place_for_review(evidence,raw,top_aligned=aligned)
+        state=SimpleNamespace(analysis_revision=2,busy=False,error=Mock(),clear_questions=Mock(),
+                              show_detail_actions=Mock(),questions_panel=None,details_actions=None,
+                              status=Mock(),note=Mock(),ai_btn=Mock(),progress_finish=Mock(),
+                              reference_focus=Mock(),confirm=Mock(),render=Mock())
+        state.clear_model=lambda: App.clear_model(state)
+        state.export_dado_shelf_review=lambda e,active:App.export_dado_shelf_review(state,e,active)
+        state.confirm.get.return_value=True
+        menu=Mock()
+        menu.current.return_value=0
+        buttons={}
+        def make_button(*args,**kw):
+            result=Mock()
+            result.invoke.side_effect=kw["command"]
+            buttons[kw["text"]]=result
+            return result
+        with TemporaryDirectory() as tmp,patch("app.ttk.Label"), \
+                patch("app.ttk.Combobox",return_value=menu),patch("app.ttk.Button",side_effect=make_button), \
+                patch("app.messagebox.askyesno",side_effect=[False,True]),patch("app.messagebox.showinfo"), \
+                patch("app.simpledialog.askstring",return_value="18,25") as input_size, \
+                patch("app.filedialog.askdirectory",return_value=tmp) as choose:
+            App.show_pdf_caption_items(state,[entry],2)
+            button,=(b for k,b in buttons.items() if k.startswith("Salvar"))
+            button.configure.assert_called_with(text="Informar espessura e salvar revisão (.skp)")
+            button.invoke()
+            input_size.assert_not_called()
+            choose.assert_not_called()
+            button.invoke()
+            path,=Path(tmp).glob("*.skp")
+            model=SkpFile.open(str(path)).parse()
+            self.assertEqual(len({i.ref_idx for i in model.root.instances}),4)
+            for part,top in zip(model.root.instances,(114.3,457.2,800.1,1143),strict=True):
+                xyz=tuple(round(n*25.4,5) for n in part.matrix[9:12])
+                self.assertEqual(xyz,(9.525,25.4,round(top-18.25,5)))
+                definition=model.definitions[part.ref_idx]
+                self.assertIn("espessura informada",definition.name)
+                for axis,expected in zip("xyz",(603.25,298.45,18.25),strict=True):
+                    coords=[getattr(v,axis) for v in definition.vertices.values()]
+                    self.assertAlmostEqual((max(coords)-min(coords))*25.4,expected,places=5)
+            state.analysis_revision+=1
+            button.invoke()
+            choose.assert_called_once()
