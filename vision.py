@@ -13,6 +13,7 @@ import pdf_caption_items
 import orthographic_drawer_review
 import vector_blank
 import panel_table
+import metric_cutting_list
 import coded_panel_table
 import visual_panel_table
 import cabinet_outline_anchors
@@ -99,6 +100,8 @@ def load_reference(path,page=0):
                 elif items:=native_spec_drawer_fronts.diagnostic(pg):
                     im.info['forma3d_catalog_items']=items
                 elif blanks:=vector_blank.entries(pg) or panel_table.entries(pg,drawing_text):
+                    im.info['forma3d_catalog_items']=blanks
+                elif blanks:=metric_cutting_list.entries(pg,drawing_text):
                     im.info['forma3d_catalog_items']=blanks
                 elif report:=coded_panel_table.inspect(pg,drawing_text):
                     if items:=coded_panel_table.entries(report):
