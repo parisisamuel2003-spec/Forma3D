@@ -107,6 +107,12 @@ def review(evidence, replies):
     model=result["model"]
     for p in model["pieces"]:
         p["name"]="REVISAO NAO FABRICAR - "+p["name"]
-    model.update(warnings=[_WARN],source_pages=evidence["source_pages"],
-                 technical_export_allowed=False,confirmed_thickness=list(questions))
+    pages=evidence["source_pages"]
+    model.update(warnings=[_WARN],source_pages=pages,
+                 technical_export_allowed=False,confirmed_thickness=list(questions),
+                 projection_trace={
+                     "format":"three_view_coordinates_mm_v1",
+                     "pages":pages.copy(),
+                     "confirmed_thickness":[{"part_id":part,"axis":axis,"mm":float(mm)}
+                                             for (part,axis),mm in values.items()]})
     return {**model,"visual_draft":{"kind":"measured_parts","model":model}}

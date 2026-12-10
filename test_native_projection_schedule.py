@@ -1,5 +1,6 @@
 """A three-view controlled schedule exercises the actual offline UI and SKP routes."""
 import os
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -128,6 +129,36 @@ class ScheduledCabinetTests(unittest.TestCase):
             p.insert_text((40,60),"Armario Reto - Frente")
             p.insert_text((40,90),"Este e um desenho sem tabela de coordenadas.")
             self.assertIsNone(schedule.inspect(doc))
+
+    def test_saved_project_keeps_review_status_and_origin_of_thickness(self):
+        ses={}
+        im,txt,result=self.analyze(self.incomplete,ses)
+        q,=result["questions"]
+        file=self.root/"revisao.json"
+        fake=SimpleNamespace(ai_session=ses,error=Mock(),status=Mock())
+        with patch("app.filedialog.asksaveasfilename") as choose:
+            App.save_project(fake)
+            choose.assert_not_called()
+        ses["reply_fields"]={q:"16 mm"}
+        result=vision.analyze(im,txt,"",session=ses)
+        spec,parts=self.model_equals_checklist(result)
+        fake=SimpleNamespace(ai_session=ses,visual_draft=result["visual_draft"],spec=spec,parts=parts,
+                             preview_meta=None,status=Mock(),error=Mock(),
+                             analysis_revision=0,clear_questions=Mock(),confirm=Mock(),render=Mock(),note=Mock())
+        with patch("app.filedialog.asksaveasfilename",return_value=str(file)):
+            App.save_project(fake)
+        saved=json.loads(file.read_text(encoding="utf-8"))
+        self.assertTrue(saved["review_only"])
+        self.assertEqual(saved["projection_trace"],dict(
+            format="three_view_coordinates_mm_v1",pages={"frente":1,"planta":2,"corte":3},
+            confirmed_thickness=[dict(part_id="P1",axis="z",mm=16.0)]))
+        self.assertNotIn(str(self.root),file.read_text(encoding="utf-8"))
+        with patch("app.filedialog.askopenfilename",return_value=str(file)):
+            App.open_project(fake)
+        fake.error.assert_not_called()
+        self.assertEqual(fake.visual_draft["kind"],"measured_parts")
+        self.assertEqual(fake.visual_draft["model"]["projection_trace"],saved["projection_trace"])
+        self.assertEqual([(tuple(p.xyz),tuple(p.size)) for p in fake.parts],EXPECTED)
 
     def test_piece_skp_has_all_eight_components_at_the_expected_positions(self):
         try:

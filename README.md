@@ -144,4 +144,6 @@ marca um limite ausente. Se faltar só um limite no eixo de espessura,
 a confirmação desse valor pode completar a peça. Se faltar uma posição,
 uma vista ou houver conflito ou sobreposição, a montagem não é liberada.
 A exportação produz somente volumes retangulares de revisão. Não
-representa usinagens, furos, ferragens ou medidas de fabricação.
+representa usinagens, furos, ferragens ou medidas de fabricação. Para
+guardar também as páginas que deram as coordenadas e o valor da
+espessura que foi digitada, use **Salvar projeto** (JSON).

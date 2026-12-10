@@ -1184,7 +1184,13 @@ class App(tk.Tk):
             if self.preview_meta: data['cabinet_preview']=self.preview_meta
             if measured:
                 data['review_only']=True
-                data['warnings']=self.visual_draft.get('model',{}).get('warnings',[])
+                measured_model=self.visual_draft.get('model',{})
+                data['warnings']=measured_model.get('warnings',[])
+                # Preserve only diagnostic lineage. It never authorizes a
+                # technical export and carries no source path or filename.
+                trace=measured_model.get('projection_trace')
+                if isinstance(trace,dict) and trace.get('format')=='three_view_coordinates_mm_v1':
+                    data['projection_trace']=trace
             if f: Path(f).write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf8');self.status.set('Projeto salvo')
         except Exception as e:self.error(e)
     def open_project(self):
