@@ -43,3 +43,64 @@ Prateleiras sem medidas continuam fora da geometria de revisão.
 Se o catálogo informar apenas o diâmetro e a altura de uma mesa redonda, o
 volume circular pode ser exibido como referência, sem exportação de peças.
 Uma vista cotada do pedestal e da base permite tentar o detalhamento.
+
+## Reusar um pacote de IA local no Windows (teste)
+Se você já tem um pacote completo e confiável, a candidata pode usar sua
+pasta sem copiar ou baixar o modelo. A raiz precisa conter
+`ai\ollama.exe` e `models`, com `qwen3.5:9b-q4_K_M` já instalado.
+Use um caminho absoluto local a partir do PowerShell:
+
+```powershell
+$env:FORMA3D_LOCAL_AI_ROOT = 'C:\caminho\Forma3D-com-IA'
+& 'C:\caminho\candidata\Forma3D.exe'
+Remove-Item Env:FORMA3D_LOCAL_AI_ROOT
+```
+
+A configuração vale para essa sessão. Não altera a instalação estável.
+Se o pacote estiver incompleto, a candidata avisa e não tenta baixar outra
+cópia. Não aponta para um serviço remoto e não muda o modelo padrão.
+
+Na verificação do instalador, `offline_ai_probe.py --port 11435` envia um
+desenho fictício ao Ollama no próprio computador, confere as duas cotas
+e exige evidência de geração de tokens. É um teste do motor visual, não
+uma prova de montagem ou exportação de um móvel. A porta deve corresponder
+à instância local já iniciada com o modo nuvem desativado.
+
+## Modo experimental de revisão de painel com IA leve
+A opção `FORMA3D_LIGHT_PANEL=1` usa somente o modelo **qwen3.5:0.8b** já
+preparado no pacote local. Defina também `FORMA3D_LOCAL_AI_ROOT` se o
+pacote estiver em outra pasta. O modo não procura por servidor externo,
+não instala modelos e não recorre ao 9B em silêncio. Sem essa opção,
+o comportamento padrão continua o mesmo.
+
+Este piloto aceita uma única imagem legível, identificada como chapa
+retangular com vistas frontal e superior. Serve para uma chapa sem
+recortes, furos, ferragens ou vários módulos. A IA sugere largura, altura
+e espessura; as caixas do formulário ficam vazias. Confira as três cotas
+no desenho antes de digitá-las. O app bloqueia a exportação até que elas
+sejam informadas na mesma referência e recusa cotas explicitamente
+conflitantes quando consegue lê-las. A ausência de aviso não prova que
+o desenho está livre de conflitos. A saída permitida é prévia de
+revisão, nunca arquivo executivo. Os atalhos sem IA continuam disponíveis.
+
+## Estante de compensado com espaçadores: revisão a partir do PDF
+Neste formato de plano, o Forma3D cruza as instruções de corte, a folha
+de aproveitamento, as cotas de furação e a sequência da montagem. O OCR
+em inglês é local e confirma no desenho a posição do fundo. As quatro
+seções precisam fechar; a alternativa em madeira maciça não é usada
+como fonte de medidas. Se faltar uma cota ou a posição do fundo não
+for legível, o aplicativo mostra a pendência e não gera um modelo.
+
+Apenas **Salvar estante para revisão (.skp)** permite salvar as duas
+laterais, as três prateleiras e o fundo. As peças são volumes nominais
+sem arredondamentos, usinagem, ferragens ou furos. Não é um projeto
+executivo nem um fluxo para qualquer PDF de estante.
+
+## Candidata Windows para teste separado
+Extraia a pasta completa do artefato de teste. Mantenha os arquivos
+`Forma3D.exe`, `_internal` (pasta) e `tessdata` juntos. Ele inclui OCR em
+português e inglês, **mas não inclui o Ollama nem os pesos Qwen**. Para
+testar IA sem internet, aponte para um pacote local já preparado, como
+explicado acima. Teste esta candidata separada da versão estável. O
+`SHA256SUMS.txt` registra a assinatura SHA-256 de cada arquivo para
+verificar a integridade da cópia.

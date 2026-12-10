@@ -523,9 +523,14 @@ class App(tk.Tk):
             shaker=items[index].get('shaker_shelf_review')
             if bookcase or shaker:
                 if bookcase:
-                    from pine_bookcase_review import save_model
+                    import stock_bookcase_review
                     title='Salvar estante para revisão'
-                    notice='O SKP inclui oito chapas. A espessura do fundo é nominal. Não inclui ferragens ou furos.'
+                    if bookcase.get('review_layout')==stock_bookcase_review.LAYOUT:
+                        save_model=stock_bookcase_review.save_model
+                        notice='O SKP inclui seis chapas nominais, sem arredondamentos, ferragens ou furos.'
+                    else:
+                        from pine_bookcase_review import save_model
+                        notice='O SKP inclui oito chapas. A espessura do fundo é nominal. Não inclui ferragens ou furos.'
                     result_title='Estante de revisão'
                 else:
                     from shaker_shelf_qa import save_model
@@ -997,6 +1002,14 @@ class App(tk.Tk):
                 self.note('Sem chute: cotas não lidas ou em conflito precisam de confirmação.')
                 return
             if questions:
+                if data.get('light_panel_review'):
+                    self.confirm.set(False)
+                    self.show_questions(questions,offer_cabinet=False)
+                    self.ai_btn.configure(text='Continuar com as cotas digitadas')
+                    self.status.set('Modo leve: confira as três cotas antes de gerar a prévia.')
+                    self.note('\n'.join(warnings))
+                    self.progress_finish('questions')
+                    return
                 if data.get('visual_draft'): self.show_visual_draft(data['visual_draft'],revision)
                 if data.get('caption_refinement'):
                     detail=data.get('caption_detail', {})

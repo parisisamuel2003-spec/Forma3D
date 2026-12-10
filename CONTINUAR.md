@@ -449,3 +449,22 @@ Antes de encerrar cada etapa importante, atualizar este arquivo na branch ativa:
 - Rodada 15h30: leitura Classic Oak agora funciona pela importação offline da página cotada, sem recorte manual. A revisão mostra quatro alturas, posição lateral e recuo; alerta da espessura real e do apoio no encaixe, sem SKP. A folha repaginada e deslocada também passa com as instruções; isolada, não confirma as posições. 24 testes focados, sem Dell. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
 
 - Rodada 16h: a revisão da Classic Oak agora pode salvar quatro chapas posicionadas após informar espessura medida e confirmar o alinhamento com a borda superior cotada do encaixe. Com espessura simulada de 18,25 mm, o OpenSKP confirmou as quatro peças; sem fabricação ou móvel completo. 25 testes focados passaram, sem mudança no Dell. Veja [VALIDACAO_ARMARIO.md](VALIDACAO_ARMARIO.md).
+
+## Piloto opcional de leitura leve de painel
+O modo experimental usa Qwen 0.8B local já preparado e não altera o 9B
+padrão. Veja a configuração no README. É limitado a uma chapa retangular
+em imagem com vistas identificadas. A IA sugere cotas, não confirma
+nenhuma: todos os campos começam vazios e a revisão só é gerada após
+digitação explícita na mesma referência. A segunda leitura OCR pode
+bloquear uma possível duplicidade, mas não garante que toda contradição
+seja detectada.
+
+A prova Linux com referência sintética manteve exportação bloqueada
+quando faltou espessura e quando duas espessuras foram lidas perto da
+vista superior. Após confirmar três cotas do controle completo, o
+exportador gerou um SKP de revisão de 1200 × 18 × 600 mm (L × P × A),
+componente único e seis faces. O arquivo abriu no SketchUp 2025; isso
+não prova a execução da candidata Forma3D no Windows nem cobre móveis
+complexos. O PDF de controle de uma estante com cotas explícitas continua
+na rota sem IA. Próximo: build Windows isolado e prova de uma estante
+completa com PDF real não preparado para um parser.

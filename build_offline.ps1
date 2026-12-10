@@ -93,6 +93,9 @@ try {
   $tags = Invoke-RestMethod 'http://127.0.0.1:11435/api/tags'
   if (!($tags.models | Where-Object { $_.name -ieq 'qwen3.5:9b-q4_K_M' })) { throw 'Modelo ausente' }
   $tags | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $root 'modelo.json')
+  Write-Host 'Conferindo inferência visual direta no Ollama local.'
+  python offline_ai_probe.py --port 11435 --timeout 180
+  Native-Ok
   $env:FORMA3D_BUILD_API = 'http://127.0.0.1:11435'
   python -c "import os, vision; from PIL import Image,ImageDraw,ImageFont; from engine import parse_geometry,skp,dxf; vision.endpoint=lambda:os.environ['FORMA3D_BUILD_API']; im=Image.new('RGB',(1000,700),'white'); d=ImageDraw.Draw(im); font=ImageFont.truetype('arial.ttf',32); d.rectangle((200,120,800,420),outline='black',width=3); d.text((330,65),'1200 mm',font=font,fill='black'); d.text((35,250),'600 mm',font=font,fill='black'); d.rectangle((200,510,800,519),outline='black',width=2); d.text((350,530),'18 mm',font=font,fill='black'); d.text((200,5),'PAINEL - uma chapa retangular',font=font,fill='black'); d.text((200,430),'VISTA SUPERIOR',font=font,fill='black'); d.text((200,590),'VISTA FRONTAL',font=font,fill='black'); data=vision.analyze(im,'',''); s,p,q,w=parse_geometry(data); assert s is not None and len(p)==1 and all(abs(a-b)<0.5 for a,b in zip(p[0].size,(1200,600,18))); skp(s,p,'ai_smoke.skp'); dxf(s,p,'ai_smoke.dxf',faces=True)"
   Native-Ok

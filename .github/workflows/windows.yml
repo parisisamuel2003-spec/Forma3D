@@ -35,6 +35,8 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt openskp==1.8.0
       - run: python -m unittest -v test_single_panel test_engine test_cabinet test_visual_draft test_multiview test_technical_base test_profile_geometry test_resume test_auto_reference test_part_recovery test_cabinet_photo test_export_layout test_export_files test_orthographic_cabinet test_round_table test_geometry_evidence
+      - name: Testar integração com motor local simulado
+        run: python -m unittest -v test_runtime_local_ai test_offline_ai_probe test_light_panel_assist
       - name: Conferir atalho de armário com OCR real (sem Qwen)
         shell: powershell
         run: |
