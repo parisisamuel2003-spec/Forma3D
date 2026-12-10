@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 import csv
 import io
+from pathlib import Path
 import re
 import subprocess
 
@@ -95,6 +96,67 @@ def read_view(page,tessdata=None,*,command="tesseract"):
                     for z,m in ((2.7,"auto"),(3.,"gray"),(3.,"threshold"),(3.3,"auto"))]
     except (OSError,subprocess.SubprocessError,UnicodeError):
         return None
+    return _consensus(page,box,variants)
+
+
+def _pdf_words(words,rect):
+    """Merge words only within an OCR line and keep the mm token's location."""
+    lines = defaultdict(list)
+    for word in words:
+        lines[word[5:7]].append(word)
+    labels = []
+    for values in lines.values():
+        tokens = [(str(v[4]).strip(" _()‘’"),v)
+                  for v in sorted(values,key=lambda w:w[0])]
+        tokens = [(txt,v) for txt,v in tokens if txt]
+        if not tokens:
+            continue
+        m = _MM.fullmatch(" ".join(t for t,_ in tokens))
+        if not m:
+            continue
+        bounds = fitz.Rect(min(v[0] for _,v in tokens),min(v[1] for _,v in tokens),
+                           max(v[2] for _,v in tokens),max(v[3] for _,v in tokens))
+        if bounds.is_empty or not rect.contains(bounds):
+            continue
+        labels.append((int(m[1]),((bounds.x0-rect.x0)/rect.width,(bounds.y0-rect.y0)/rect.height,
+                                 (bounds.x1-rect.x0)/rect.width,(bounds.y1-rect.y0)/rect.height)))
+    return labels
+
+
+def _embedded_scan(page,box,tessdata,zoom,autocontrast):
+    pix = page.get_pixmap(matrix=fitz.Matrix(zoom,zoom),clip=box,colorspace=fitz.csGRAY,alpha=False)
+    im = Image.frombytes("L",(pix.width,pix.height),pix.samples)
+    if autocontrast:
+        im = ImageOps.autocontrast(im)
+    # Padding prevents OCR from discarding tokens at the clipping boundary.
+    pad = 20
+    png = io.BytesIO()
+    ImageOps.expand(im.convert("RGB"),border=pad,fill="white").save(png,format="PNG")
+    padded = fitz.Pixmap(png.getvalue())
+    padded.set_dpi(300,300)
+    with fitz.open("pdf",padded.pdfocr_tobytes(language="eng",tessdata=str(tessdata))) as doc:
+        p = doc[0]
+        dx,dy = pad*p.rect.width/padded.width,pad*p.rect.height/padded.height
+        r = fitz.Rect(dx,dy,p.rect.width-dx,p.rect.height-dy)
+        return _pdf_words(p.get_text("words"),r)
+
+
+def read_embedded(page,tessdata):
+    """No PATH executable: read the supplied language data through MuPDF."""
+    if tessdata is None or not (Path(tessdata)/"eng.traineddata").is_file():
+        return None
+    box = _crop(page)
+    if box is None:
+        return None
+    try:
+        variants = [_layout(_embedded_scan(page,box,tessdata,z,auto))
+                    for z,auto in ((3.3,False),(3.5,True),(4.,False))]
+    except (OSError,RuntimeError,ValueError):
+        return None
+    return _consensus(page,box,variants)
+
+
+def _consensus(page,box,variants):
     valid = [x for x in variants if x]
     keys = Counter(tuple(n for n,_ in v) for v in valid)
     if len(keys)!=1 or len(valid)<2:
@@ -139,14 +201,35 @@ def check_cut_geometry(rows,view):
             "bottom_mm":(bottom_w,bottom_len,bottom_t)}
 
 
-def inspect(doc,tessdata=None):
+def inspect(doc,tessdata=None,*,view_reader=read_view,expected_page=None):
     """Keep evidence in the same document and reject multiple matching views/lists."""
     if not 2<=len(doc)<=15 or doc.needs_pass:
         return None
     view_pages = [p.number for p in doc if _crop(p) is not None]
-    if len(view_pages)!=1:
+    if len(view_pages)!=1 or (expected_page is not None and view_pages[0]!=expected_page):
         return None
     lists = [items for p in doc if (items:=read_cut_list(p))]
     if len(lists)!=1:
         return None
-    return check_cut_geometry(lists[0],read_view(doc[view_pages[0]],tessdata))
+    return check_cut_geometry(lists[0],view_reader(doc[view_pages[0]],tessdata))
+
+
+def entries(doc,page,tessdata):
+    if not (0<=page<len(doc)) or _crop(doc[page]) is None:
+        return []
+    result = inspect(doc,tessdata,view_reader=read_embedded,expected_page=page)
+    if result is None:
+        return []
+    source = result["source_view"]
+    x0,y0,x1,y1 = zip(*source["label_boxes_pt"])
+    paper = doc[page].rect
+    w,d,h = result["box_mm"]
+    full = result["depth_with_front_mm"]
+    return [{"label":"Caixa da gaveta — cotas conferidas",
+             "status":"Vista e lista de corte concordam",
+             "focus":[min(x0)/paper.width,min(y0)/paper.height,max(x1)/paper.width,max(y1)/paper.height],
+             "note":f"Págs. {source['page']} e {result['cut_list_page']}: caixa de {w:g} × {d:g} × {h:g} mm; "
+                    f"{full:g} mm de profundidade com a frente. A posição das peças não está comprovada.",
+             "draft":None,
+             "drawer_measurements":result}]
+

@@ -15,6 +15,7 @@ import vector_blank
 import panel_table
 import metric_cutting_list
 import grouped_metric_cut_list
+import drawer_raster_measurements
 import coded_panel_table
 import visual_panel_table
 import cabinet_outline_anchors
@@ -107,6 +108,10 @@ def load_reference(path,page=0):
                 elif ('lista de ' in drawing_text.casefold() and 'gaveta' in drawing_text.casefold()
                       and (blanks:=grouped_metric_cut_list.entries(pg))):
                     im.info['forma3d_catalog_items']=blanks
+                elif ("medidas da gaveta pronta" in drawing_text.casefold() and
+                      (items:=drawer_raster_measurements.entries(
+                          doc,page,Path(os.environ.get("FORMA3D_TESSDATA") or app_root()/"tessdata")))):
+                    im.info['forma3d_catalog_items']=items
                 elif report:=coded_panel_table.inspect(pg,drawing_text):
                     if items:=coded_panel_table.entries(report):
                         im.info['forma3d_catalog_items']=items
@@ -901,6 +906,7 @@ Tampo em L ou U é uma peça profile em xy, sem preencher o recorte; painel incl
         if overlaps: data['warnings'].append('Possíveis interferências (caixas envolventes): '+', '.join(overlaps[:15]))
     if warning: data['warnings'].append(warning)
     return finish(data)
+
 
 
 
