@@ -113,6 +113,31 @@ class StockBookcaseTests(unittest.TestCase):
         reader.assert_not_called()
 
 
+    @unittest.skipUnless(os.environ.get("FORMA3D_TESSDATA"), "requires local English OCR")
+    def test_generated_pdf_with_a_raster_back_label(self):
+        import fitz
+        with (TemporaryDirectory() as folder, fitz.open() as doc,
+              fitz.open() as raster_source):
+            label = raster_source.new_page(width=410,height=120)
+            label.insert_text((45,45),"Flush Back with Top",fontsize=24)
+            label.insert_text((45,85),"Centered - Left & Right",fontsize=24)
+            pix = label.get_pixmap(matrix=fitz.Matrix(3,3))
+            for i,t in enumerate(PAGE_TEXTS):
+                page=doc.new_page()
+                for j,line in enumerate(t.strip().splitlines()):
+                    page.insert_text((35,45+j*20),line,fontsize=10)
+                if i==4:
+                    page.insert_image(fitz.Rect(100,400,510,520),pixmap=pix)
+                    self.assertNotIn("Centered",page.get_text())
+            path = Path(folder)/"volume_de_revisao.pdf"
+            doc.save(path)
+            im,txt,_ = vision.load_reference(path)
+        with patch("vision._chat",side_effect=AssertionError("must stay offline")):
+            result = vision.analyze(im,txt,"")
+        entry, = result["pdf_caption_items"]
+        self.assertEqual(entry.get("bookcase_review",{}).get("overall_mm"),DIMENSIONS,entry["note"])
+
+
 @unittest.skipUnless(os.environ.get("FORMA3D_QA_STOCK_BOOKCASE"), "requires the original public PDF and local English OCR")
 class PublicStockBookcaseTests(unittest.TestCase):
     def test_import_review_confirmation_and_export(self):
