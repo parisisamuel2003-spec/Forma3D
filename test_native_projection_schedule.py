@@ -154,6 +154,52 @@ class ScheduledCabinetTests(unittest.TestCase):
         verify_skp(file)
 
 
+
+@unittest.skipUnless(os.name=="nt" or os.environ.get("DISPLAY"),"requires a real Tk display")
+class ScheduledCabinetTk(unittest.TestCase):
+    def test_app_select_resume_and_export_the_anchored_thickness(self):
+        class Sync:
+            def __init__(self,target,daemon): self.target=target
+            def start(self): self.target()
+        with TemporaryDirectory() as root:
+            root=Path(root)
+            ref=root/"armario.pdf"
+            make_pdf(ref,True)
+            ui=App()
+            try:
+                with (patch.dict(os.environ,{"FORMA3D_LIGHT_PANEL":"1"}),
+                      patch("app.filedialog.askopenfilename",return_value=str(ref)),
+                      patch("app.threading.Thread",Sync),
+                      patch("app.needs_setup",side_effect=AssertionError("no bootstrap")),
+                      patch("vision._chat",side_effect=AssertionError("no Qwen")),
+                      patch("vision._light_panel_read",side_effect=AssertionError("no Qwen")),
+                      patch("app.messagebox.showerror") as error):
+                    ui.select()
+                    ui.update()
+                    self.assertEqual(ui.parts,[])
+                    question,=ui.answers
+                    self.assertIn("Espessura de Prateleira",question)
+                    ui.export_button.invoke()
+                    error.assert_called_once()
+                    error.reset_mock()
+                    ui.answers[question].set("16 mm")
+                    ui.resume_btn.invoke()
+                    ui.update()
+                    error.assert_not_called()
+                    self.assertFalse(ui.ai_session["raster_ai_pending"])
+                    self.assertEqual(ui.visual_draft["kind"],"measured_parts")
+                    self.assertEqual([(tuple(p.xyz),tuple(p.size)) for p in ui.parts],EXPECTED)
+                    ui.format.set("SKP moderno")
+                    with (patch("app.messagebox.askyesno",return_value=True),
+                          patch("app.filedialog.askdirectory",return_value=str(root)),
+                          patch("app.messagebox.showinfo")):
+                        ui.export_button.invoke()
+                    error.assert_not_called()
+                file,=root.glob("Forma3D_PREVIA*.skp")
+                verify_skp(file)
+            finally:
+                ui.destroy()
+
 def verify_skp(file):
     from openskp import SkpFile
     model=SkpFile.open(str(file)).parse()
