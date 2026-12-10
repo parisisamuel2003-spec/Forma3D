@@ -343,3 +343,10 @@ Próxima etapa: extrair essas âncoras da planta/frente/corte com vínculo a lin
 - Exemplar QA `qa-piloto-reto/exports/Forma3D_REVISAO_NAO_FABRICAR_Estante_8_pecas.skp`: OpenSKP abriu e conferiu oito instâncias/definições editáveis, dimensões e posições. Testei cinco negativos (quatro contradições introduzidas e remoção da página de alturas): nenhum arquivo saiu. O SKP não inclui ferragens, furos ou validação física e não serve para fabricação. O teste foi por módulo, ainda sem integração com a tela, sem abertura no SketchUp oficial e sem instalação no Dell.
 - Próxima aceitação do piloto: testar o resultado no SketchUp oficial e integrar a importação da candidata separada para repetir o PDF sem linha de comando; depois um segundo PDF real nunca usado para ajustar o leitor.
 - Os 124 testes da suíte focada passaram no Linux.
+
+## 10/12 05h30 (MS): fluxo da estante ligado à importação e ao botão de revisão
+
+- `vision.load_reference` reconhece o [PDF original](https://www.assembleandearn.com/wp-content/uploads/2026/11/small-bookcase-plans.pdf) pela capa e só libera a prévia se a lista e as vistas fecharem. A seleção automática mostra oito chapas e a nota do fundo nominal. Não chama IA, não solicita cotas já comprovadas e não passa esse caso para uma estimativa se faltar a página de posições.
+- A prévia continua com tipo parcial para impedir o botão geral de exportação técnica. O botão separado “Salvar estante para revisão (.skp)” pede confirmação, preserva as oito chapas e exige que a seleção ainda esteja ativa antes de gravar. O teste abriu o SKP exportado pelo callback no OpenSKP e conferiu as oito definições; a rodada anterior mediu as origens e os volumes. PDF nativo real, geometria criada em código, interface simulada.
+- A verificação do SketchUp oficial e a instalação separada Windows seguem pendentes. Não alterar a versão instalada nem encerrar a automação até confirmar o fluxo piloto no SketchUp.
+- Os 126 testes da suíte focada passaram no Linux.

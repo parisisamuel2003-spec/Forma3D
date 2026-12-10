@@ -64,10 +64,14 @@ def _cut_list(page):
 
 def assemble(path):
     with fitz.open(path) as doc:
-        if doc.needs_pass or not 5<=len(doc)<=30 or any(p.rotation for p in doc):
-            raise ValueError("O PDF não atende ao formato de revisão.")
-        pages = [_text(p) for p in doc]
-        list_hits = [(p.number+1,rows) for p in doc if (rows:=_cut_list(p))]
+        return assemble_document(doc)
+
+
+def assemble_document(doc):
+    if doc.needs_pass or not 5<=len(doc)<=30 or any(p.rotation for p in doc):
+        raise ValueError("O PDF não atende ao formato de revisão.")
+    pages = [_text(p) for p in doc]
+    list_hits = [(p.number+1,rows) for p in doc if (rows:=_cut_list(p))]
     if len(list_hits)!=1:
         raise ValueError("A lista de corte não pôde ser vinculada ao desenho.")
     cut_page, rows = list_hits[0]
@@ -118,8 +122,37 @@ def assemble(path):
                        "origin_mm":mm(*o),"size_mm":mm(*size)} for label,o,size in items]}
 
 
+def entries(doc):
+    if doc.needs_pass or not 5<=len(doc)<=30:
+        return []
+    cover = _text(doc[0])
+    if not ("small bookcase plan" in cover and "assembleandearn.com" in cover):
+        return []
+    try:
+        model = assemble_document(doc)
+    except (ValueError, RuntimeError):
+        return [{"label":"Estante reta — cotas não confirmadas",
+                 "status":"Estante reconhecida • sem modelo 3D",
+                 "note":"A lista, as vistas ou o posicionamento não fecharam. Importe o PDF completo com as cotas originais.",
+                 "draft":None, "focus":None, "diagnostic":True, "bookcase_unverified":True}]
+    return [{"label":"Estante reta — oito chapas",
+             "status":"8 peças posicionadas • revisão",
+             "note":"Cotas lidas no PDF. Espessura do fundo nominal. Não inclui furos, ferragens ou validação de fabricação.",
+             "draft":{"kind":"partial","model":model}, "focus":None,
+             "diagnostic":True, "bookcase_review":model}]
+
+
 def save(path, folder):
-    spec,parts,_,_=parse_geometry(assemble(path))
+    return save_model(assemble(path), folder)
+
+
+def save_model(model, folder):
+    if (model.get("technical_export_allowed") is not False or not model.get("source_pages")
+            or len(model.get("pieces", [])) != 8):
+        raise ValueError("A estante não foi confirmada para revisão.")
+    spec,parts,questions,_=parse_geometry(model)
+    if questions or len(parts)!=8:
+        raise ValueError("A estante não foi confirmada para revisão.")
     folder=Path(folder)
     base="Forma3D_REVISAO_NAO_FABRICAR_Estante_8_pecas"
     target=folder/(free_stem(folder,base,[".skp"])+".skp")
