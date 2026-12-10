@@ -2,14 +2,15 @@ import os
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock,patch
 
 import fitz
 
-from app import caption_route
+from app import App,caption_route
 from trf1_shelf_scan_qa import inspect
-from vision import load_reference
+from vision import analyze,load_reference
 
 PDF=os.getenv("FORMA3D_QA_TRF1")
 
@@ -28,10 +29,47 @@ class Trf1ShelfScanTests(unittest.TestCase):
         self.assertEqual(out["pieces"],[])
         self.assertFalse(out["technical_export_allowed"])
 
-    def test_candidate_does_not_apply_native_shaker_route(self):
-        pic,_,_=load_reference(Path(PDF),28)
-        self.assertFalse(caption_route(pic))
-        self.assertNotIn("forma3d_native_panel",pic.info)
+    def test_import_runs_offline_and_cannot_save_any_geometry(self):
+        pic,text,_=load_reference(Path(PDF),28)
+        self.assertTrue(caption_route(pic))
+        with patch("vision._chat",side_effect=AssertionError("must stay offline")):
+            result=analyze(pic,text,"")
+        self.assertFalse(result["pieces"])
+        entry,=result["pdf_caption_items"]
+        self.assertTrue(entry["bookcase_unverified"])
+        self.assertIsNone(entry["draft"])
+        self.assertIn("1.140, 1.440, 1.740 mm",entry["note"])
+        state=SimpleNamespace(analysis_revision=2,busy=False,error=Mock(),clear_questions=Mock(),
+                              show_detail_actions=Mock(),questions_panel=None,details_actions=None,
+                              status=Mock(),note=Mock(),ai_btn=Mock(),progress_finish=Mock(),
+                              reference_focus=Mock(),confirm=Mock(),render=Mock())
+        state.clear_model=lambda: App.clear_model(state)
+        state.confirm.get.return_value=True
+        menu=Mock()
+        menu.current.return_value=0
+        buttons={}
+        def make_button(*args,**kwargs):
+            b=Mock()
+            b.invoke.side_effect=kwargs["command"]
+            buttons[kwargs["text"]]=b
+            return b
+        with patch("app.ttk.Label"),patch("app.ttk.Combobox",return_value=menu), \
+                patch("app.ttk.Button",side_effect=make_button),patch("app.filedialog.askdirectory") as out:
+            App.show_pdf_caption_items(state,[entry],2)
+            save,=(b for label,b in buttons.items() if label.startswith("Salvar"))
+            save.state.assert_called_with(["disabled"])
+            save.invoke()
+            App.export(state)
+            out.assert_not_called()
+
+    def test_missing_ocr_executable_shows_block_instead_of_ai_fallback(self):
+        with patch("trf1_shelf_scan_qa.shutil.which",return_value=None):
+            pic,text,_=load_reference(Path(PDF),28)
+        with patch("vision._chat",side_effect=AssertionError("no fallback")):
+            entry,=analyze(pic,text,"")["pdf_caption_items"]
+        self.assertIsNone(entry["draft"])
+        self.assertIn("não está disponível",entry["note"])
+        self.assertNotIn("1.140",entry["note"])
 
     def test_overall_height_conflict_aborts_before_using_less_reliable_labels(self):
         with fitz.open(PDF) as doc, patch("trf1_shelf_scan_qa._votes",return_value=2000) as ocr:
