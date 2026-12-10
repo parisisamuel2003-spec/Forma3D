@@ -14,6 +14,7 @@ import orthographic_drawer_review
 import vector_blank
 import panel_table
 import metric_cutting_list
+import grouped_metric_cut_list
 import coded_panel_table
 import visual_panel_table
 import cabinet_outline_anchors
@@ -102,6 +103,9 @@ def load_reference(path,page=0):
                 elif blanks:=vector_blank.entries(pg) or panel_table.entries(pg,drawing_text):
                     im.info['forma3d_catalog_items']=blanks
                 elif blanks:=metric_cutting_list.entries(pg,drawing_text):
+                    im.info['forma3d_catalog_items']=blanks
+                elif ('lista de ' in drawing_text.casefold() and 'gaveta' in drawing_text.casefold()
+                      and (blanks:=grouped_metric_cut_list.entries(pg))):
                     im.info['forma3d_catalog_items']=blanks
                 elif report:=coded_panel_table.inspect(pg,drawing_text):
                     if items:=coded_panel_table.entries(report):
