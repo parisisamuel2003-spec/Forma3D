@@ -18,6 +18,7 @@ import grouped_metric_cut_list
 import drawer_raster_measurements
 import drawer_slide_note
 import pine_bookcase_review
+import inch_bookcase_cut_review
 import coded_panel_table
 import visual_panel_table
 import cabinet_outline_anchors
@@ -92,7 +93,7 @@ def load_reference(path,page=0):
                 im.info['forma3d_drawer_views_present']=True
             if proof: im.info['forma3d_native_panel']=proof
             # Evidence is attached to this exact rasterized native page.
-            if native_text.strip() and (bookcase:=pine_bookcase_review.entries(doc)):
+            if native_text.strip() and (bookcase:=pine_bookcase_review.entries(doc) or inch_bookcase_cut_review.entries(doc)):
                 im.info['forma3d_catalog_items']=bookcase
             if not im.info.get('forma3d_catalog_items') and native_text.strip() and len(full_text)<=3000:
                 separated,ready=pdf_caption_items.inspect(pg)

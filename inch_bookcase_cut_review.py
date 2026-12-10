@@ -78,3 +78,41 @@ def _inspect(doc):
             "position_requirements":["alturas das prateleiras medidas a partir da base",
                                      "posição frente-trás do rodapé"],
             "pieces":[],"technical_export_allowed":False}
+
+
+_NAMES = {"A": "Laterais", "B": "Tampo e prateleiras",
+          "C": "Rodapé", "D": "Fundo"}
+
+
+def entries(doc):
+    """Surface cut evidence from this layout without implying a 3D model."""
+    if doc.needs_pass or not len(doc):
+        return []
+    cover = " ".join(doc[0].get_text().casefold().split())
+    if "bookshelf build plan" not in cover or "toolsandshop.com" not in cover:
+        return []
+    entry = {"label": "Estante reta — lista de corte",
+             "diagnostic": True, "bookcase_unverified": True,
+             "draft": None, "focus": None}
+    report = inspect(doc)
+    if not report:
+        return [{**entry, "status": "Estante reconhecida • sem modelo 3D",
+                 "note": "A lista de corte ou as medidas gerais não puderam ser conferidas. "
+                         "Confira se a lista e a vista originais estão no PDF."}]
+    count = sum(row["quantity"] for row in report["cut_rows"].values())
+    w, d, h = report["outer_mm"]
+    def metric(n):
+        return f"{n:g}".replace(".", ",")
+    lines = []
+    for code, row in report["cut_rows"].items():
+        sizes = " × ".join(map(metric, row["thickness_width_length_mm"]))
+        lines.append(f"{_NAMES[code]}: {row['quantity']} × ({sizes}) mm")
+    note = ("Para montar, falta um corte cotado com as alturas da base e das prateleiras "
+            "e a distância da frente das laterais até a frente do rodapé. "
+            "Sem essas posições, nenhum SKP é gerado.\n\n"
+            f"Lista da pág. {report['cut_page']} (espessura × largura × comprimento):\n"
+            + "\n".join(lines)
+            + f"\n\nMedidas gerais na pág. {report['view_page']}: "
+              f"L {metric(w)} × P {metric(d)} × A {metric(h)} mm.")
+    return [{**entry, "status": f"{count} chapas lidas • faltam posições de montagem",
+             "note": note}]
