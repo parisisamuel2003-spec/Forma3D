@@ -350,3 +350,8 @@ Próxima etapa: extrair essas âncoras da planta/frente/corte com vínculo a lin
 - A prévia continua com tipo parcial para impedir o botão geral de exportação técnica. O botão separado “Salvar estante para revisão (.skp)” pede confirmação, preserva as oito chapas e exige que a seleção ainda esteja ativa antes de gravar. O teste abriu o SKP exportado pelo callback no OpenSKP e conferiu as oito definições; a rodada anterior mediu as origens e os volumes. PDF nativo real, geometria criada em código, interface simulada.
 - A verificação do SketchUp oficial e a instalação separada Windows seguem pendentes. Não alterar a versão instalada nem encerrar a automação até confirmar o fluxo piloto no SketchUp.
 - Os 126 testes da suíte focada passaram no Linux.
+
+## 10/12 06h (MS): entrega do SKP de revisão e checagem do Dell
+
+- Dell respondendo, sessão somente leitura, sem processos identificados do Forma3D ou SketchUp. Atalho de teste ainda aponta para a candidata CIN anterior, SHA-256 `9E6E73E6FD03FF41FF87E6EDF838032467D326F1307787888C897770035163FC`. Não foi possível gravar a candidata nem validar no SketchUp oficial nessa sessão. Nenhuma alteração no atalho ou na versão instalada.
+- Regenerado `Forma3D_REVISAO_NAO_FABRICAR_Estante_8_pecas.skp`, 10.491 bytes, SHA-256 `d038753fe6ed8d58ba21d08f829a5f09eeab4d66c2f2bcfdbbd51461d751920f`. OpenSKP confirmou oito instâncias editáveis independentes; esta rodada não reexecutou a suíte de 126. O arquivo de conferência não inclui executável, ferragens, furos ou o PDF confidencial.
