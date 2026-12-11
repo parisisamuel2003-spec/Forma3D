@@ -216,3 +216,14 @@ mostra o valor e destaca o trecho. Esse apoio não confirma nem preenche a cota
 por você. As três medidas continuam exigindo conferência antes de montar uma
 chapa de revisão. Inscrições de outra peça, números soltos ou valores
 conflitantes não viram medida.
+
+### Lista de estoque fotografada em polegadas
+
+O Forma3D pode ler listas raster com o título e as colunas impressas de ID,
+nome, quantidade, material e dimensões na ordem espessura × largura ×
+comprimento. Só mostra as linhas que coincidem em duas leituras locais,
+converte as frações para milímetros e mantém chamadas de nota que estiverem
+visíveis. Linhas cortadas, colunas incertas, códigos repetidos ou medidas sem
+unidade não entram como confirmadas. Isso não é uma montagem nem gera SKP.
+Cotas das vistas, desníveis de frente e encaixes devem ser conferidos no
+detalhe de cada grupo de gavetas.

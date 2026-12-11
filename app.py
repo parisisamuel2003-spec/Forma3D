@@ -528,7 +528,8 @@ class App(tk.Tk):
         self.clear_model()
         self.show_detail_actions(124)
         inventory=any(e.get('cut_list_unpositioned') for e in items)
-        ttk.Label(self.questions_panel,text='Listas de peças cotadas no PDF' if inventory else 'Móveis e trechos cotados nesta página',
+        inventory_kind='Listas de estoque lidas da imagem' if any(e.get('raster_stock_review') for e in items) else 'Listas de peças cotadas no PDF'
+        ttk.Label(self.questions_panel,text=inventory_kind if inventory else 'Móveis e trechos cotados nesta página',
                   style='Section.TLabel').pack(anchor='w')
         ttk.Label(self.questions_panel,text='Sem posição de montagem confirmada' if inventory else page_summary(items),wraplength=360).pack(anchor='w')
         labels=[f"{i}. {entry['label']}" for i,entry in enumerate(items,1)]

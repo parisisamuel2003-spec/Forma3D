@@ -21,6 +21,7 @@ import drawer_slide_note
 import pine_bookcase_review
 import stock_bookcase_review
 import imperial_material_list
+import raster_imperial_stock
 import native_metric_parts_inventory
 import native_linked_cabinet_views
 import native_projection_schedule
@@ -676,6 +677,18 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                 try: ocr=cached_reference_ocr(picture,session)
                 except Exception: pass  # read_view retains its usual warning path
             captured.append((picture,pdf_text,ocr))
+        if not (manual_cabinet or instructions.strip() or dimensions_entered):
+            tess=Path(os.environ.get("FORMA3D_TESSDATA") or app_root()/"tessdata")
+            tables=[]
+            for i,(picture,pdf_text,ocr) in enumerate(captured,1):
+                if not pdf_text.strip() and raster_imperial_stock.interested(ocr):
+                    for row in raster_imperial_stock.entries(picture,tess):
+                        if len(captured)>1:
+                            row["label"]+=f" · referência {i}"
+                        tables.append(row)
+            if tables:
+                notify('5/5 • Lista da imagem lida para conferência, sem montar peças')
+                return pdf_caption_items.choose(tables)
         sources=[t.split('\nPosições de cotas (0–1000):')[0] for _,t,_ in captured]+[t for _,_,t in captured if t]
         footprint=identify_footprint(sources+[instructions])
         session['footprint']=footprint
