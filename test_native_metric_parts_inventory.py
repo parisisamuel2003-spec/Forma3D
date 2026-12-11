@@ -158,3 +158,140 @@ class NativeMetricPartsInventory(unittest.TestCase):
             self.assertEqual(report["unread_pages"],[4])
             self.assertEqual(report["tables"],[])
             self.assertIsNone(entry["draft"])
+
+
+def trilingual_fixture(page, *, x=25, y=28, scale=1, header=None, unit="mm",
+                       hardware=True, modes=None, fork_only=False, repeat=False, qty="1"):
+    """A ruled cut list with a shared border beside another ruled table."""
+    labels=["N°","CÓDIGO\nCODE\nCÓDIGO","DESCRIÇÃO\nDESCRIPTION\nDESCRIPCIÓN",
+            f"DIMENSÃO ({unit})\nDIMENSION ({unit})\nDIMENSIÓN ({unit})",
+            "MATERIAL\nRAW MATERIAL\nMATERIA PRIMA","QUANTIDADE\nQUANTITY\nCANTIDAD"]
+    axes=header or ["COMP.\nLEN.\nLON.","LARG.\nWID.\nANC.","EPS\nDEP\nESP"]
+    bx=[0,24,63,214,260,313,360,430,496,590,640]
+    rows=[["1","BC01","Lateral","460","230","15","MDF","2"],
+          ["2","BC02","Fundo","430","170","2,5","HDF",qty]]
+    modes=modes if modes is not None else [
+        ("OPÇÃO CLARA / OPTION LIGHT / OPCIÓN CLARA",["3","BC03","Porta clara","440","220","15","MDF","1"]),
+        ("OPÇÃO ESCURA / OPTION DARK / OPCIÓN OSCURA",["4","BC04","Porta escura","450","220","15","_","1"]),
+    ]
+    def line(a,b,c,d):
+        page.draw_line((x+a*scale,y+b*scale),(x+c*scale,y+d*scale),width=.35*scale)
+    def writing(a,b,value):
+        for n,v in enumerate(value.splitlines()):
+            page.insert_text((x+(a+2)*scale,y+(b+9*n)*scale),v,fontsize=7*scale)
+    def layout(top):
+        first=top+68
+        end=first+19*(len(rows)+2*len(modes))
+        line(0,top,bx[8],top)
+        line(0,first,bx[8],first)
+        line(bx[3],top+35,bx[6],top+35)
+        for a in [0,1,2,3,6,7,8]:
+            line(bx[a],top,bx[a],first)
+        for a in [4,5]:
+            if not fork_only:
+                line(bx[a],top+35,bx[a],first)
+        for a,v in zip((0,1,2,3,6,7),labels):
+            writing(bx[a],top+13,v)
+        for a,v in zip((3,4,5),axes):
+            writing(bx[a],top+44,v)
+        body=[*rows,*(r for label,setting in modes for r in (label,setting))]
+        for i,row in enumerate(body):
+            y0=first+19*i
+            line(0,y0+19,bx[8],y0+19)
+            if isinstance(row,str):
+                line(0,y0,0,y0+19)
+                line(bx[8],y0,bx[8],y0+19)
+                writing(0,y0+12,row)
+            else:
+                for j in range(9):
+                    line(bx[j],y0,bx[j],y0+19)
+                for j,value in enumerate(row):
+                    writing(bx[j],y0+12,value)
+        if hardware:
+            # Ascending/nonmatching heights exercise the grid separation,
+            # and dimensions from the fittings are not part dimensions.
+            for yy in (top,top+37,top+81,end):
+                line(bx[8],yy,bx[-1],yy)
+            for j in (9,10):
+                line(bx[j],top,bx[j],end)
+            writing(bx[8],top+13,"FERRAGEM 3050")
+            writing(bx[9],top+13,"QTD 98")
+            writing(bx[8],top+64,"PARAFUSO 6X90")
+        return end
+    end=layout(0)
+    if repeat:
+        layout(end+26)
+
+
+class NarrowTrilingualTables(unittest.TestCase):
+    def test_options_and_fittings_share_border_without_summing(self):
+        for shift,scale in ((25,1),(94,.87),(60,1.12)):
+            with self.subTest(shift=shift,scale=scale),fitz.open() as doc:
+                p=doc.new_page(width=860,height=700)
+                trilingual_fixture(p,x=shift,y=81,scale=scale)
+                assert any(t.col_count>8 for t in p.find_tables(strategy="lines").tables)
+                [e]=entries(doc)
+                r=e["cut_list_unpositioned"]
+                [table]=r["tables"]
+                self.assertIs(r["technical_export_allowed"],False)
+                self.assertIsNone(e["draft"])
+                self.assertEqual([x["number"] for x in table["rows"]],[1,2])
+                self.assertEqual(table["rows"][1]["dimensions_mm"],[430,170,2.5])
+                self.assertEqual(table["rows"][1]["material"],"HDF")
+                self.assertEqual([x["rows"][0]["number"] for x in table["variants"]],[3,4])
+                self.assertIsNone(table["variants"][1]["rows"][0]["material"])
+                self.assertNotIn("3050",e["note"])
+                self.assertNotIn("PARAFUSO",e["note"])
+                self.assertNotIn("chapas listadas",e["status"])
+
+    def test_reordered_explicit_subcolumns_are_not_guessed(self):
+        with fitz.open() as doc:
+            p=doc.new_page(width=720,height=540)
+            trilingual_fixture(p,header=["LARG.\nWID.\nANC.","COMP.\nLEN.\nLON.","EPS\nDEP\nESP"],modes=[])
+            [e]=entries(doc)
+        [table]=e["cut_list_unpositioned"]["tables"]
+        self.assertEqual(table["rows"][0]["dimensions_mm"],[230,460,15])
+
+    def test_unknown_headings_rulings_and_overprint_are_diagnostic(self):
+        variants=[
+            dict(header=["LE.\nA\nA","LA.\nB\nB","EP.\nC\nC"]),
+            dict(header=["COMP.\nLEN.\nLON.","COMP.\nLEN.\nLON.","EPS\nDEP\nESP"]),
+            dict(unit="cm"),dict(fork_only=True),dict(qty="1 9"),
+            dict(repeat=True),
+            dict(modes=[("TEXTO SEM OPÇÃO",["5","AA","Frente","20","12","15","MDF","2"])]),
+            dict(modes=[("OPÇÃO AQUI / OPTION HERE / OPCIÓN AQUÍ",["1","AA","Frente","20","12","15","MDF","2"])]),
+        ]
+        for choice in variants:
+            with self.subTest(choice=choice),fitz.open() as doc:
+                p=doc.new_page(width=800,height=850)
+                trilingual_fixture(p,**choice)
+                [e]=entries(doc)
+                self.assertEqual(e["cut_list_unpositioned"]["unread_pages"],[1])
+                self.assertEqual(e["cut_list_unpositioned"]["tables"],[])
+                self.assertIsNone(e["draft"])
+
+    @unittest.skipUnless(os.getenv("FORMA3D_QA_METRIC_SPAZIO") and os.getenv("FORMA3D_QA_METRIC_SPAZIO_GABARITO"),
+                         "requires public manual and independently transcribed checks")
+    def test_real_spazio_options_match_independent_gabarito_through_offline_entry_point(self):
+        from vision import analyze,load_reference
+        p=Path(os.environ["FORMA3D_QA_METRIC_SPAZIO"])
+        g=json.loads(Path(os.environ["FORMA3D_QA_METRIC_SPAZIO_GABARITO"]).read_text(encoding="utf8"))
+        self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(),g["sha256"])
+        def comparable(rows):
+            return [[r["number"],*r["dimensions_mm"],r["quantity"],r["material"]] for r in rows]
+        for chosen in (0,1):
+            im,txt,_=load_reference(p,chosen)
+            with patch("vision._chat",side_effect=AssertionError("No AI should be needed")):
+                out=analyze(im,txt,"")
+            [entry]=out["pdf_caption_items"]
+            report=entry["cut_list_unpositioned"]
+            [table]=report["tables"]
+            self.assertEqual(report["unread_pages"],[])
+            self.assertEqual(table["page"],g["page"])
+            self.assertEqual(comparable(table["rows"]),g["common"])
+            self.assertEqual([comparable(b["rows"]) for b in table["variants"]],g["options"])
+            for hardware in g["hardware_exclusions_checked"]:
+                self.assertNotIn(hardware.casefold(),entry["note"].casefold())
+            self.assertIs(report["technical_export_allowed"],False)
+            self.assertEqual(out["pieces"],[])
+            self.assertIsNone(entry["draft"])

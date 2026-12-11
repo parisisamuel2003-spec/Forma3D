@@ -176,3 +176,9 @@ identificadas em milímetros, o app lista as chapas e indica a página.
 Cabeçalhos como M1/M2/M3, sem legenda de ordem e unidade, não são
 interpretados por tamanho. Em PDFs longos, a leitura usa só a página
 selecionada. A lista, sozinha, não autoriza montagem nem gera SKP.
+
+### Listas métricas com ferragens e variantes
+
+O leitor local de PDF também reconhece listas nativas com unidade em milímetros e cabeçalhos trilingues delimitados, inclusive abreviações de comprimento, largura e espessura. A tabela de chapas precisa ter bordas e legendas compatíveis; palavras soltas, colunas sem legenda ou linhas ilegíveis não viram cotas. Se uma grade vizinha de ferragens dividir a mesma moldura, o app separa as colunas pelas bordas dos cabeçalhos e confere a sequência de itens antes de exibir a lista.
+
+A leitura mantém material quando está impresso. Peças comuns e opções do móvel aparecem em grupos separados, sem somar opções concorrentes nem escolher uma pelo usuário. A lista é um diagnóstico para conferência, não define montagem, não gera SKP e não valida um projeto para fabricação.
