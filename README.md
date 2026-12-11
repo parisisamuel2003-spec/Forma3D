@@ -168,3 +168,11 @@ posição da frente. Sem evidência consistente, o campo continua em branco.
 
 Outros encaixes ou dimensões que não fecham ficam sem montagem. A prévia de
 revisão não inclui furação, arredondamentos, corrediças ou corpo do gaveteiro.
+
+## Listas nativas de peças em milímetros
+
+Em tabelas com número, descrição, quantidade e as três dimensões
+identificadas em milímetros, o app lista as chapas e indica a página.
+Cabeçalhos como M1/M2/M3, sem legenda de ordem e unidade, não são
+interpretados por tamanho. Em PDFs longos, a leitura usa só a página
+selecionada. A lista, sozinha, não autoriza montagem nem gera SKP.

@@ -21,6 +21,7 @@ import drawer_slide_note
 import pine_bookcase_review
 import stock_bookcase_review
 import imperial_material_list
+import native_metric_parts_inventory
 import native_projection_schedule
 import inch_bookcase_cut_review
 import shaker_shelf_qa
@@ -227,10 +228,11 @@ def load_reference(path,page=0):
                     im.info['forma3d_catalog_items']=notes
             # A native parts list is evidence of size only. Let existing
             # position-aware routes keep priority.
-            if native_text.strip() and not any(im.info.get(k) for k in (
+            if not any(im.info.get(k) for k in (
                     'forma3d_native_panel','forma3d_catalog_items','forma3d_caption_ready',
                     'forma3d_drawer_views_present','forma3d_coded_table','forma3d_outline_anchors')):
-                if inventory:=imperial_material_list.entries(doc):
+                if inventory:=native_metric_parts_inventory.entries(doc,page) or (
+                        imperial_material_list.entries(doc) if native_text.strip() else []):
                     im.info['forma3d_catalog_items']=inventory
             # Other scans without a text layer take the same OCR path as an image.
             text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
