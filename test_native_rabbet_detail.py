@@ -1,8 +1,11 @@
 """The dimension is evidence for a notch, not an assembly decision."""
 import os
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import TestCase, skipUnless
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import fitz
 
@@ -12,7 +15,7 @@ from test_imperial_material_list import table
 from test_rabbeted_inventory import DRAWER
 
 
-def example(scale=1, *, mirrored=False, depth='1/4"', missing_arrow=False, number='3'):
+def example(scale=1, *, mirrored=False, depth='1/4"', missing_arrow=False, number='3', square_mark=False):
     doc=fitz.open()
     page=doc.new_page()
     def coords(x,y):
@@ -36,6 +39,8 @@ def example(scale=1, *, mirrored=False, depth='1/4"', missing_arrow=False, numbe
            [(225,36),(223.5,41),(226.5,41)])):
         if i==3 and missing_arrow:
             continue
+        if i==3 and square_mark:
+            tri=[(223.5,36),(226.5,36),(226.5,41),(223.5,41)]
         outline(tri)
     table(page,'Drawer',DRAWER,x=50,y=210,column_gap=140)
     return doc
@@ -53,7 +58,7 @@ class NativeRabbetDetail(TestCase):
                     self.assertEqual(result['run_mm'],12.7)
 
     def test_bad_evidence_leaves_manual_route_available(self):
-        for kwargs in ({'depth':'1/2"'},{'missing_arrow':True},{'number':'4'},{'depth':'6.35'}):
+        for kwargs in ({'depth':'1/2"'},{'missing_arrow':True},{'number':'4'},{'depth':'6.35'},{'square_mark':True}):
             with self.subTest(kwargs=kwargs),example(**kwargs) as d:
                 entry,=inventory.entries(d)
                 self.assertIn('rabbet_drawer_stock',entry)
@@ -75,9 +80,45 @@ class NativeRabbetDetail(TestCase):
             trace=result['model']['drawer_trace']
             self.assertEqual((trace['depth_origin'],trace['page'],trace['side_number']),
                              ('confirmed_pdf_detail',1,3))
+            from app import App
+            from engine import parse_geometry
+            spec,parts,_,_=parse_geometry(result['model'])
+            s=SimpleNamespace(ai_session={},preview_meta=None,visual_draft=result,
+                              spec=spec,parts=parts,status=Mock())
+            with TemporaryDirectory() as temp:
+                dest=Path(temp)/'gaveta.json'
+                with patch('app.filedialog.asksaveasfilename',return_value=str(dest)):
+                    App.save_project(s)
+                saved=json.loads(dest.read_text(encoding='utf8'))
+            self.assertTrue(saved['review_only'])
+            self.assertEqual(saved['drawer_trace'],trace)
             result=draft_from_stock(entry['rabbet_drawer_stock'],'6,35',topology_confirmed=True,
                                     detail=dict(entry['rabbet_drawer_detail'],depth_mm=5))
             self.assertEqual(result['model']['drawer_trace']['depth_origin'],'user_confirmation')
+
+    def test_prefilled_dimension_still_requires_explicit_confirmation(self):
+        import app
+        class Variable:
+            def __init__(self,value=''):
+                self.value=value
+            def get(self):
+                return self.value
+        class Dialog:
+            def __init__(self,parent,**_):
+                self.body(None)
+                if self.validate():
+                    raise AssertionError("prefill must never confirm an assembly")
+                self.confirmed.value=True
+                if self.validate():
+                    self.apply()
+                else:
+                    self.result=None
+        with (patch('app.simpledialog.Dialog',Dialog),
+              patch('app.tk.StringVar',Variable),patch('app.tk.BooleanVar',Variable),
+              patch('app.ttk.Label'),patch('app.ttk.Checkbutton'),patch('app.ttk.Entry'),
+              patch('app.messagebox.showerror')):
+            self.assertEqual(app.ask_rabbeted_drawer(None,{'depth_mm':6.35,'page':2}),('6,35',''))
+            self.assertIsNone(app.ask_rabbeted_drawer(None))
 
     @skipUnless(os.getenv('FORMA3D_QA_SIMPLE_DRESSER'), 'requires original public PDF')
     def test_original_pdf_routes_detail_without_cloud(self):

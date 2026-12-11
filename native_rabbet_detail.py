@@ -58,6 +58,21 @@ def _measure(lines, predicate):
     return found[0] if len(found)==1 else None
 
 
+def _tip(path,axis,value,direction,tolerance):
+    """Require a pointed filled mark, not a square badge or a border."""
+    points={(p.x,p.y) for segment in path['items'] if segment[0] in ('l','c')
+            for p in (segment[1],segment[-1])}
+    if len(points)<3:
+        return False
+    along=lambda p:direction*(p[axis]-value)
+    near=[p for p in points if abs(along(p))<=tolerance]
+    if len(near)!=1 or any(along(p)<-tolerance for p in points):
+        return False
+    cross=near[0][1-axis]
+    spread=[p[1-axis]-cross for p in points if along(p)>tolerance]
+    return min(spread,default=0)<-.35 and max(spread,default=0)>.35
+
+
 def extract(page, lines, *, side_number, side_thickness_mm, end_thickness_mm):
     if page.rotation:
         return None
@@ -99,19 +114,19 @@ def extract(page, lines, *, side_number, side_thickness_mm, end_thickness_mm):
             continue
         # Both dimension axes need TWO distinct end marks, aligned to the
         # notch extents and outside the stock (not a nearby unrelated note).
-        marks=[p['rect'] for p in paths if p['type'] in ('f','fs') and
+        marks=[p for p in paths if p['type'] in ('f','fs') and
                3<=len(p['items'])<=5 and 0<p['rect'].width<u and 0<p['rect'].height<u]
-        hz=[r for r in marks if bottom<r.y0 and r.y1<bottom+2*u]
-        vt=[r for r in marks if (b<r.x0<b+u if right else a-u<r.x1<a)]
+        hz=[p for p in marks if bottom<p['rect'].y0 and p['rect'].y1<bottom+2*u]
+        vt=[p for p in marks if (b<p['rect'].x0<b+u if right else a-u<p['rect'].x1<a)]
         tolerance=max(.35,u*.07)
-        hm=[{j for j,r in enumerate(hz) if any(_close(x,n,tolerance) for x in (r.x0,r.x1))}
-            for n in (a,b)]
-        vm=[{j for j,r in enumerate(vt) if any(_close(y,n,tolerance) for y in (r.y0,r.y1))}
-            for n in (middle,bottom)]
+        hm=[{j for j,p in enumerate(hz) if _tip(p,0,n,direction,tolerance)}
+            for n,direction in ((a,1),(b,-1))]
+        vm=[{j for j,p in enumerate(vt) if _tip(p,1,n,direction,tolerance)}
+            for n,direction in ((middle,-1),(bottom,1))]
         if any(len(group)!=1 for group in hm+vm) or hm[0]==hm[1] or vm[0]==vm[1]:
             continue
-        h0,h1=(hz[next(iter(group))] for group in hm)
-        v0,v1=(vt[next(iter(group))] for group in vm)
+        h0,h1=(hz[next(iter(group))]['rect'] for group in hm)
+        v0,v1=(vt[next(iter(group))]['rect'] for group in vm)
         if not (_close(h0.y0+h0.y1,h1.y0+h1.y1,2*tolerance)
                 and _close(v0.x0+v0.x1,v1.x0+v1.x1,2*tolerance)):
             continue

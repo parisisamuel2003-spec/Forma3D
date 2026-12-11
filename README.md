@@ -161,5 +161,10 @@ externa vem desse fundo, e o comprimento do rebaixo é conferido contra a
 espessura das peças de topo. Só inclua a frente decorativa quando estiver
 centralizada e encostada na caixa e souber a sobra abaixo do fundo.
 
+Se o PDF vetorial traz a planta da própria lateral, a identificação da peça
+e as duas cotas ligadas ao rebaixo, o app pode sugerir a profundidade e
+indicar a página. Confira a sugestão: ela não confirma o encaixe nem a
+posição da frente. Sem evidência consistente, o campo continua em branco.
+
 Outros encaixes ou dimensões que não fecham ficam sem montagem. A prévia de
 revisão não inclui furação, arredondamentos, corrediças ou corpo do gaveteiro.
