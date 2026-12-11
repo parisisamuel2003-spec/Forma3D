@@ -22,6 +22,7 @@ import pine_bookcase_review
 import stock_bookcase_review
 import imperial_material_list
 import native_metric_parts_inventory
+import native_linked_cabinet_views
 import native_projection_schedule
 import inch_bookcase_cut_review
 import shaker_shelf_qa
@@ -234,6 +235,8 @@ def load_reference(path,page=0):
                 if inventory:=native_metric_parts_inventory.entries(doc,page) or (
                         imperial_material_list.entries(doc) if native_text.strip() else []):
                     im.info['forma3d_catalog_items']=inventory
+                elif items:=native_linked_cabinet_views.entries(doc,page):
+                    im.info['forma3d_catalog_items']=items
             # Other scans without a text layer take the same OCR path as an image.
             text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
             return im,text,len(doc)
@@ -533,6 +536,8 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         if separated:=im.info.get('forma3d_catalog_items'):
             notify('5/5 • Lista de corte lida sem inferir posições' if all(e.get('cut_list_unpositioned') for e in separated)
                    else '5/5 • Cota de ferragem localizada' if all(e.get('hardware_note') for e in separated)
+                   else '5/5 • Vistas do mesmo móvel vinculadas sem somar contagens'
+                   if all(e.get('linked_views_review') for e in separated)
                    else '5/5 • Legendas separadas por móvel')
             return pdf_caption_items.choose(separated)
         if not (dimensions_entered or instructions.strip()) and (caption:=im.info.get('forma3d_caption_ready')):

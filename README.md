@@ -194,3 +194,15 @@ posições. O teste é local e não precisa do motor de IA.
 Contato sem volume em comum ou projeções coincidentes em alturas separadas não
 disparam esse bloqueio. Ele não comprova folga, ferragens, giro ou a segurança de
 geometrias não analisadas. Não muda medidas nem valida fabricação.
+
+### Vistas do mesmo móvel em folhas diferentes
+
+Em PDFs vetoriais compatíveis, o Forma3D liga vista superior, frontal interna
+e cortes de folhas vizinhas quando as legendas têm o mesmo código. Se o quadro
+da vista frontal estiver bem delimitado, conta os rótulos dessa vista sem
+somar os cortes. Se o quadro for ambíguo, deixa a contagem para revisão.
+Medidas de cavas de gaveta e porta são lidas das notas com unidade explícita
+e exibidas separadas das dimensões dos componentes.
+
+Essa leitura é local e não precisa de IA. É uma conferência do desenho, não
+libera geometria técnica ou SKP e não estima posições, espessuras ou folgas.
