@@ -210,7 +210,7 @@ def entries(doc):
             rows={k:v[0] for k,v in matches.items()}
             if rows["face"]["quantity"]==rows["floor"]["quantity"] and all(
                     rows[k]["quantity"]==2*rows["floor"]["quantity"] for k in ("ends","side")):
-                drawer.append({k:r["twl_mm"] for k,r in rows.items()})
+                drawer.append((table["page"],rows))
     if drawer:
         phases.append("Gaveta: a lista separa a frente decorativa da caixa. Para posicionar as peças, "
                       "confirme os encaixes e os recuos da frente em uma vista cotada, "
@@ -241,6 +241,20 @@ def entries(doc):
     status=(f"{count} peças listadas • posições pendentes" if count else
             "Lista identificada • cotas ainda não conferidas")
     note="\n".join(phases)+("\n\n"+"\n\n".join(sections) if sections else "")
+    options={}
+    if len(drawer)==1 and not report["unread_pages"]:
+        page_number,rows=drawer[0]
+        options["rabbet_drawer_stock"]={k:r["twl_mm"] for k,r in rows.items()}
+        from native_rabbet_detail import extract
+        page=doc[page_number-1]  # don't borrow a callout from another drawing
+        try:
+            detail=extract(page,list(_lines(page)),side_number=rows["side"]["number"],
+                           side_thickness_mm=rows["side"]["twl_mm"][0],
+                           end_thickness_mm=rows["ends"]["twl_mm"][0])
+        except (ValueError,RuntimeError,OverflowError):
+            detail=None
+        if detail:
+            options["rabbet_drawer_detail"]=detail
+            note+=f"\n\nDetalhe vetorial da lateral, pág. {page_number}: profundidade do rebaixo {mm(detail['depth_mm'])} mm. Confira o detalhe antes de confirmar o encaixe."
     return [dict(label="Listas de corte em polegadas",status=status,note=note,draft=None,focus=None,
-                 diagnostic=True,cut_list_unpositioned=report,
-                 **({"rabbet_drawer_stock":drawer[0]} if len(drawer)==1 and not report["unread_pages"] else {}))]
+                 diagnostic=True,cut_list_unpositioned=report,**options)]

@@ -53,10 +53,10 @@ def ask_shelf_offsets(parent, initial=('', '')):
     return Offsets(parent,title='Posicionar prateleira em planta').result
 
 
-def ask_rabbeted_drawer(parent):
+def ask_rabbeted_drawer(parent,detail=None):
     class Drawer(simpledialog.Dialog):
         def body(self,panel):
-            self.depth=tk.StringVar()
+            self.depth=tk.StringVar(value=f"{detail['depth_mm']:.6f}".rstrip('0').rstrip('.').replace('.',',') if detail else '')
             self.overhang=tk.StringVar()
             self.confirmed=tk.BooleanVar()
             ttk.Label(panel,wraplength=435,justify='left',text=(
@@ -65,6 +65,9 @@ def ask_rabbeted_drawer(parent):
                 'rente às quatro bordas da caixa.')).pack(anchor='w',pady=(4,6))
             ttk.Checkbutton(panel,text='Confirmei esse encaixe e esse fundo no desenho',variable=self.confirmed).pack(anchor='w')
             ttk.Label(panel,text='Profundidade do rebaixo na espessura da lateral (mm)').pack(anchor='w',pady=(8,2))
+            if detail:
+                ttk.Label(panel,text=f"Do detalhe cotado da lateral, pág. {detail['page']}. Confira no PDF.",
+                          wraplength=435).pack(anchor='w')
             start=ttk.Entry(panel,textvariable=self.depth)
             start.pack(anchor='w')
             ttk.Label(panel,wraplength=435,justify='left',text=(
@@ -651,10 +654,11 @@ class App(tk.Tk):
             index=menu.current()
             if revision!=self.analysis_revision or self.busy or not 0<=index<len(items): return
             if not (stock:=items[index].get('rabbet_drawer_stock')): return
-            answers=ask_rabbeted_drawer(self)
+            detail=items[index].get('rabbet_drawer_detail')
+            answers=ask_rabbeted_drawer(self,detail) if detail else ask_rabbeted_drawer(self)
             if answers is None or revision!=self.analysis_revision or menu.current()!=index:return
             try:
-                draft=draft_from_stock(stock,*answers,topology_confirmed=True)
+                draft=draft_from_stock(stock,*answers,topology_confirmed=True,detail=detail)
             except ValueError as exc:
                 return self.error(exc)
             drawer_drafts[index]=draft
@@ -1249,6 +1253,9 @@ class App(tk.Tk):
                 trace=measured_model.get('projection_trace')
                 if isinstance(trace,dict) and trace.get('format')=='three_view_coordinates_mm_v1':
                     data['projection_trace']=trace
+                trace=measured_model.get('drawer_trace')
+                if isinstance(trace,dict) and trace.get('format')=='drawer_rabbet_review_v1':
+                    data['drawer_trace']=trace
             if f: Path(f).write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf8');self.status.set('Projeto salvo')
         except Exception as e:self.error(e)
     def clear_project_reference(self):
@@ -1349,7 +1356,7 @@ class App(tk.Tk):
             'DXF 3D': ('_3D.dxf',lambda path:dxf(spec,parts,path)),
             'DXF 2D': ('_2D.dxf',lambda path:dxf(spec,parts,path,True)),
             'STL': ('.stl',lambda path:stl(parts,path)),
-            'PDF vistas': ('.pdf',lambda path:pdf(spec,parts,path,path.stem)),
+            'PDF vistas': ('.pdf',lambda path:pdf(spec,parts,path,path.stem,review_only=bool(measured or self.preview_meta))),
             'CSV peças': ('_pecas.csv',lambda path:cutlist(parts,path)),
         }
         all_suffixes=[suffix for suffix,_ in tasks.values()]

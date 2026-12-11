@@ -129,7 +129,7 @@ def write_rabbeted_review(folder, model):
     return dest
 
 
-def draft_from_stock(stock, depth_mm, face_overhang_mm=None, *, topology_confirmed=False):
+def draft_from_stock(stock, depth_mm, face_overhang_mm=None, *, topology_confirmed=False, detail=None):
     if topology_confirmed is not True:
         raise ValueError("Sem confirmação dos encaixes e do fundo, mantenha somente a lista de peças.")
     # The confirmed full-face underlay establishes the overall width. The
@@ -142,4 +142,14 @@ def draft_from_stock(stock, depth_mm, face_overhang_mm=None, *, topology_confirm
         floor=stock["floor"],box_width=stock["floor"][2],
         rabbet=(locale(depth_mm),stock["ends"][0]),**face,
         topology="paired_inside_end_rabbets_full_height_and_flush_underlay")
+    entered=_positive_mm(locale(depth_mm))
+    trace=dict(format="drawer_rabbet_review_v1", depth_mm=float(entered),
+               depth_origin="user_confirmation", topology_confirmed=True)
+    if (detail and detail.get("source")=="native_drawer_side_top_view"
+            and entered==_positive_mm(detail["depth_mm"])):
+        trace.update(depth_origin="confirmed_pdf_detail",page=detail["page"],
+                     side_number=detail["side_number"])
+    if face:
+        trace["face_overhang_mm"]=float(_positive_mm(face["face_overhang"]))
+    result["drawer_trace"]=trace
     return dict(kind="measured_parts",model=result)

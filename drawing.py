@@ -41,11 +41,12 @@ def fit(sh,x,y,w,h):
     pts=[p for _,poly,_ in sh for p in poly]; lo=[min(p[i] for p in pts) for i in (0,1)]; hi=[max(p[i] for p in pts) for i in (0,1)]
     sc=min(w/max(hi[0]-lo[0],1),h/max(hi[1]-lo[1],1)); return lambda a,b:(x+w/2+(a-(lo[0]+hi[0])/2)*sc,y+h/2+(b-(lo[1]+hi[1])/2)*sc)
 
-def pdf(s,parts,path,name):
+def pdf(s,parts,path,name,*,review_only=False):
     from reportlab.pdfgen import canvas
     from reportlab.lib.pagesizes import A3,landscape
     W,H=landscape(A3); cv=canvas.Canvas(str(path),pagesize=(W,H)); cv.setTitle(name)
-    cv.setFont('Helvetica-Bold',23); cv.drawString(36,H-45,'FORMA3D / '+name[:65]); cv.setFont('Helvetica',11); cv.drawString(36,H-65,f'{s.tipo.capitalize()}   |   L {s.largura:g} cm   A {s.altura:g} cm   P {s.profundidade:g} cm   |   {s.material}   |   Chapa {s.espessura:g} cm')
+    thickness=f'Chapa {s.espessura:g} cm' if s.tipo!='personalizado' and s.espessura>0 else 'Espessuras por peça'
+    cv.setFont('Helvetica-Bold',23); cv.drawString(36,H-45,'FORMA3D / '+name[:65]); cv.setFont('Helvetica',11); cv.drawString(36,H-65,f'{s.tipo.capitalize()}   |   L {s.largura:g} cm   A {s.altura:g} cm   P {s.profundidade:g} cm   |   {s.material}   |   {thickness}')
     vw=(W-100)/3; vh=(H-145)/2
     for i,(label,yaw,pitch,hide) in enumerate([('Isométrica',.65,.38,False),('Frontal',0,0,False),('Lateral',1.57079632679,0,False),('Superior',0,1.57079632679,False),('Interna',.65,.38,True),('Posterior',3.14159265359,0,False)]):
         x=36+(i%3)*(vw+14); y=H-85-(i//3+1)*vh; sh=shapes(parts,yaw,pitch,hide); tr=fit(sh,x+12,y+42,vw-60,vh-84)
@@ -59,4 +60,8 @@ def pdf(s,parts,path,name):
             cv.line(x0,y0-12,x1,y0-12); cv.drawCentredString((x0+x1)/2,y0-24,f'{(s.profundidade if i==2 else s.largura):g} cm')
             for yy in (y0,y1): cv.line(x0-3,yy,x0-17,yy)
             cv.line(x0-12,y0,x0-12,y1); cv.saveState(); cv.translate(x0-17,(y0+y1)/2); cv.rotate(90); cv.drawCentredString(0,0,f'{(s.profundidade if i==3 else s.altura):g} cm'); cv.restoreState()
-    cv.setFont('Helvetica',9); cv.setFillColorRGB(.15,.17,.2); cv.drawString(36,25,'Estudo paramétrico - medidas em cm. Conferir componentes, ferragens e dimensões internas antes da fabricação.'); cv.drawRightString(W-36,25,'01 / Vistas'); cv.save()
+    cv.setFont('Helvetica-Bold' if review_only else 'Helvetica',9)
+    cv.setFillColorRGB(*((.52,.24,.12) if review_only else (.15,.17,.2)))
+    footer=('SOMENTE REVISÃO. NÃO USAR PARA FABRICAÇÃO. Cotas gerais em cm.' if review_only else
+            'Estudo paramétrico - medidas em cm. Conferir componentes, ferragens e dimensões internas antes da fabricação.')
+    cv.drawString(36,25,footer); cv.drawRightString(W-36,25,'01 / Vistas'); cv.save()

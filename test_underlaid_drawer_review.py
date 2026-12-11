@@ -5,6 +5,8 @@ import unittest
 
 from openskp import SkpFile
 
+from drawing import pdf
+from engine import parse_geometry
 from profile_geometry import signed_area
 from underlaid_drawer_review import assemble, assemble_rabbeted, save, write_rabbeted_review
 
@@ -136,3 +138,17 @@ class RabbetedDrawerReview(unittest.TestCase):
             with self.subTest(changes=changes):
                 with self.assertRaises(ValueError):
                     assemble_rabbeted(**(RECESSED|changes))
+
+    def test_review_pdf_never_reports_zero_thickness_and_preserves_review_notice(self):
+        import fitz
+        spec,parts,_,_=parse_geometry(assemble_rabbeted(**RECESSED))
+        with TemporaryDirectory() as temp:
+            target=Path(temp)/"gaveta.pdf"
+            pdf(spec,parts,target,"Gaveta de revisão",review_only=True)
+            with fitz.open(target) as doc:
+                self.assertEqual(len(doc),1)
+                text=doc[0].get_text()
+        for label in ("Espessuras por peça","NÃO USAR PARA FABRICAÇÃO","Isométrica","Frontal",
+                      "Lateral","Superior","Interna","Posterior"):
+            self.assertIn(label,text)
+        self.assertNotIn("Chapa 0 cm",text)
