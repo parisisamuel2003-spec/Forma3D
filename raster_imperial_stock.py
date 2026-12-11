@@ -39,13 +39,19 @@ def header_hint(ocr):
         return False
     lead = " ".join(ocr[:20000].upper().split())[:720]
     title = _START.search(lead)
-    return bool(title and _HEADER_HINT.search(lead, title.end(), min(len(lead), title.end() + 180)))
+    heading = _HEADER_HINT.search(lead, title.end(), min(len(lead), title.end() + 180)) if title else None
+    if not heading:
+        return False
+    # TH x W x L only gives column order: a similarly headed metric or
+    # unitless table must not be mistaken for an imperial-stock candidate.
+    after = lead[heading.end():].translate(_PUNCT)
+    return len(re.findall(r'\d *"', after)) >= 2
 
 
 def unreadable_entry():
     """Keep a failed stock reading diagnostic; don't turn it into a model."""
     return dict(
-        label="Lista raster em polegadas",
+        label="Lista raster para conferir",
         status="Lista localizada • linhas ilegíveis",
         note=("Identifiquei a lista de estoque, mas as duas leituras locais não confirmaram nenhuma linha. "
               "Use o PDF original ou uma imagem nítida da tabela inteira, incluindo os títulos das colunas. "

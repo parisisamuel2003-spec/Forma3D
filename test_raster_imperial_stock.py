@@ -79,12 +79,14 @@ class CompareRasterStock(unittest.TestCase):
         self.assertFalse(stock.interested("Cutting list from another page"))
 
     def test_wide_gaps_and_damaged_qty_only_trigger_a_strict_check(self):
-        heading="CUTTING LIST"+" "*4200+"PART NAME ary. MATERIAL TH X W X L"
+        heading='CUTTING LIST'+' '*4200+'PART NAME ary. MATERIAL TH X W X L M1 1/2" x 5" x 12"'
         self.assertFalse(stock.interested(heading))
         self.assertTrue(stock.header_hint(heading))
         self.assertFalse(stock.header_hint(heading.replace("TH X W X L","W X TH X L")))
         self.assertFalse(stock.header_hint(heading.replace("CUTTING LIST","STOCK PHOTO")))
         self.assertFalse(stock.header_hint("Cutting list | parts | qty | thick materials"))
+        self.assertFalse(stock.header_hint("CUTTING LIST PART NAME QTY. MATERIAL TH X W X L M1 19 x 215 x 500 mm"))
+        self.assertFalse(stock.header_hint('CUTTING LIST 700 mm PART NAME QTY. MATERIAL TH X W X L M1 19 x 215 x 500'))
         expected=fixture(ROWS)
         damaged=fixture(ROWS,labels=("PART","NAME","ary.","MATERIAL","TH X W X L"))
         self.assertIsNone(stock.compare(expected,damaged))
@@ -111,7 +113,7 @@ class CompareRasterStock(unittest.TestCase):
 
     def test_unreadable_stock_list_advises_original_without_ai_geometry(self):
         img=Image.new("RGB",(920,1200),"white")
-        title="CUTTING LIST PART NAME ary. MATERIAL TH X W X L"
+        title='CUTTING LIST PART NAME ary. MATERIAL TH X W X L M1 1/2" x 5" x 12"'
         left=fixture(ROWS)
         unreadable=fixture(ROWS,labels=("PART","NAME","ary.","MATERIAL","TH X W X L"))
         with patch('vision.offline_ocr',return_value=title), \
