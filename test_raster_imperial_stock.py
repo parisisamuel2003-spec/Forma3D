@@ -1,5 +1,9 @@
 from fractions import Fraction
+from io import BytesIO
+
+import fitz
 import os
+import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -74,6 +78,20 @@ class CompareRasterStock(unittest.TestCase):
         self.assertIsNone(stock.compare(a,b))
         self.assertFalse(stock.interested("Cutting list from another page"))
 
+    def test_original_pixels_only_if_pdf_page_is_just_one_unmodified_image(self):
+        body=BytesIO()
+        Image.new("RGB",(720,900),"white").save(body,format="PNG")
+        raw=body.getvalue()
+        with fitz.open() as doc:
+            p=doc.new_page(width=540,height=675)
+            p.insert_image(p.rect,stream=raw)
+            self.assertEqual(stock.original_single_image(p).size,(720,900))
+            p.draw_line((15,15),(100,100))
+            self.assertIsNone(stock.original_single_image(p))
+            q=doc.new_page(width=540,height=675)
+            q.insert_image(fitz.Rect(60,60,400,450),stream=raw)
+            self.assertIsNone(stock.original_single_image(q))
+
     def test_import_with_a_list_among_extra_views_never_assembles_or_blends(self):
         img=Image.new("RGB",(920,1200),"white")
         title='CUTTING LIST\nPART NAME QTY MATERIAL THXWXL'
@@ -133,3 +151,16 @@ class PublicRasterStock(unittest.TestCase):
         self.assertEqual(got['D7'],[12,12.7,177.8,488.95])
         self.assertEqual(got['D11'],[12,6.35,492.125,619.125])
         self.assertIsNone(item['draft'])
+        with tempfile.TemporaryDirectory() as folder:
+            f=Path(folder)/'estoque-raster.pdf'
+            with fitz.open() as doc,Image.open(p) as source:
+                page=doc.new_page(width=source.width,height=source.height)
+                page.insert_image(page.rect,filename=str(p))
+                doc.save(f)
+            pic,txt,_=vision.load_reference(f)
+            self.assertIn('forma3d_raster_stock_original',pic.info)
+            with patch('vision._chat',side_effect=AssertionError('image-only PDF should remain local')):
+                pdf=vision.analyze(pic,txt,'')
+            [note]=pdf['pdf_caption_items']
+            self.assertEqual(note['cut_list_unpositioned'],report)
+            self.assertEqual(pdf['pieces'],[])

@@ -26,6 +26,35 @@ def interested(ocr):
     return bool(_START.search(ocr) and "MATERIAL" in upper and "PART" in upper and "QTY" in upper)
 
 
+def original_single_image(page):
+    """Keep native pixels only when the entire rendered page is one image."""
+    try:
+        if page.rotation or page.first_annot or page.first_widget:
+            return None
+        operations=page.get_bboxlog()
+        if len(operations)!=1 or operations[0][0]!='fill-image':
+            return None  # annotations and other marks must not disappear
+        info=page.get_image_info(xrefs=True)
+        if len(info)!=1:
+            return None
+        item=info[0]
+        w,h=item["width"],item["height"]
+        a,b,c,d,_,_=item["transform"]
+        if (not item["xref"] or item.get("has-mask") or not 420<=min(w,h)<=max(w,h)<=2050
+                or min(a,d)<=0 or abs(b)+abs(c)>.05
+                or any(abs(u-v)>.7 for u,v in zip(item["bbox"],page.rect))):
+            return None
+        data=page.parent.extract_image(item["xref"])
+        if not data or data.get("smask") or len(data["image"])>9_000_000:
+            return None
+        with Image.open(BytesIO(data["image"])) as raw:
+            if raw.size!=(w,h) or raw.mode not in ("L","RGB"):
+                return None
+            return raw.convert("RGB")
+    except (AttributeError,KeyError,TypeError,ValueError,OSError,RuntimeError):
+        return None
+
+
 def _inch(s):
     text=s.rstrip('" ').replace('-', ' ')
     parts=text.split()

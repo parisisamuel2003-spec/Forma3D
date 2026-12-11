@@ -238,6 +238,11 @@ def load_reference(path,page=0):
                     im.info['forma3d_catalog_items']=inventory
                 elif items:=native_linked_cabinet_views.entries(doc,page):
                     im.info['forma3d_catalog_items']=items
+            # Pure embedded scans can keep their native pixels for the
+            # raster stock reader, without removing annotated content.
+            if not native_text.strip():
+                if (raw_stock:=raster_imperial_stock.original_single_image(pg)) is not None:
+                    im.info['forma3d_raster_stock_original']=raw_stock
             # Other scans without a text layer take the same OCR path as an image.
             text=native_text+'\nPosições de cotas (0–1000):\n'+positioned_words(pg) if native_text.strip() else ''
             return im,text,len(doc)
@@ -682,7 +687,8 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             tables=[]
             for i,(picture,pdf_text,ocr) in enumerate(captured,1):
                 if not pdf_text.strip() and raster_imperial_stock.interested(ocr):
-                    for row in raster_imperial_stock.entries(picture,tess):
+                    scan=picture.info.get('forma3d_raster_stock_original',picture)
+                    for row in raster_imperial_stock.entries(scan,tess):
                         if len(captured)>1:
                             row["label"]+=f" · referência {i}"
                         tables.append(row)
