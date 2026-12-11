@@ -50,6 +50,11 @@ def _measure(lines, predicate):
     for line in lines:
         if not predicate(line):
             continue
+        if metric:=re.fullmatch(r'(\d{1,3}(?:[,.]\d{1,5})?)\s*mm',line.text,re.I):
+            n=float(metric[1].replace(',','.'))
+            if n>0:
+                found.append(n)
+            continue
         try:
             n=inches(re.sub(r'\s+"','"',line.text))
         except ValueError:
@@ -76,8 +81,8 @@ def _tip(path,axis,value,direction,tolerance):
 def extract(page, lines, *, side_number, side_thickness_mm, end_thickness_mm):
     if page.rotation:
         return None
-    titles=[s for s in lines if s.text.casefold()=='drawer side']
-    subtitles=[s for s in lines if s.text.casefold()=='(top view)']
+    titles=[s for s in lines if s.text.casefold() in ('drawer side','lateral da gaveta')]
+    subtitles=[s for s in lines if s.text.casefold() in ('(top view)','(vista superior)')]
     if len(titles)!=1 or len(subtitles)!=1:
         return None
     title,sub=titles[0],subtitles[0]

@@ -254,6 +254,13 @@ def entries(doc):
         except (ValueError,RuntimeError,OverflowError):
             detail=None
         if detail:
+            t,h,d=rows["side"]["twl_mm"]
+            _,end_h,end_width=rows["ends"]["twl_mm"]
+            _,floor_depth,floor_width=rows["floor"]["twl_mm"]
+            if (abs(h-end_h)>.005 or abs(d-floor_depth)>.005
+                    or abs(end_width+2*(t-detail["depth_mm"])-floor_width)>.005):
+                detail=None
+        if detail:
             options["rabbet_drawer_detail"]=detail
             note+=f"\n\nDetalhe vetorial da lateral, pág. {page_number}: profundidade do rebaixo {mm(detail['depth_mm'])} mm. Confira o detalhe antes de confirmar o encaixe."
     return [dict(label="Listas de corte em polegadas",status=status,note=note,draft=None,focus=None,
