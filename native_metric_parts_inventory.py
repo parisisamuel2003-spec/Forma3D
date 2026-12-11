@@ -182,9 +182,18 @@ def entries(doc,selected_page=None):
             unresolved.append(page.number+1)
     if not (tables or unresolved):
         return []
+    available_pages=[t["page"] for t in tables] if len(tables)>1 else []
+    if available_pages:
+        # Without a continuation marker, rows on different pages can
+        # belong to incompatible product variants. Do not total them.
+        tables=[t for t in tables if isinstance(selected_page,int) and t["page"]==selected_page+1]
+        limited=True
     total=sum(x["quantity"] for t in tables for x in t["rows"])
     note=["Lista de chapas para conferência. As posições de montagem não vêm da tabela."]
-    if limited:
+    if available_pages:
+        picks=", ".join(map(str,available_pages))
+        note.append(f"Listas independentes nas páginas {picks}. Selecione a página do móvel para ler só aquela lista.")
+    elif limited:
         note.append("PDF longo: apenas a página selecionada foi lida, sem combinar listas de outros móveis.")
     for t in tables:
         note.append(f"Pág. {t['page']} do PDF · comprimento × largura × espessura")
@@ -195,7 +204,8 @@ def entries(doc,selected_page=None):
         pages=", ".join(map(str,unresolved))
         note.append(f"Não foi possível confirmar as colunas, as unidades ou as linhas na(s) pág. {pages}. Revise o PDF original.")
     report=dict(unit="mm" if tables else None,order=["length","width","thickness"] if tables else None,technical_export_allowed=False,
-                tables=tables,unread_pages=unresolved,selected_page_only=limited)
-    status=f"{total} chapas listadas • sem posição de montagem" if total else "Lista sem cotas confirmadas"
+                tables=tables,unread_pages=unresolved,selected_page_only=limited,available_pages=available_pages)
+    status=(f"{total} chapas listadas • sem posição de montagem" if total else
+            "Selecione a página da lista" if available_pages else "Lista sem cotas confirmadas")
     return [dict(label="Lista de peças em milímetros" if tables else "Lista de peças para conferir",status=status,note="\n".join(note),
                  diagnostic=True,cut_list_unpositioned=report,draft=None,focus=None)]

@@ -131,6 +131,23 @@ class NativeMetricPartsInventory(unittest.TestCase):
                 self.assertEqual(len(report["tables"][0]["rows"]),2)
                 self.assertIsNone(e["draft"])
 
+    def test_separate_lists_in_short_pdf_are_not_summed_or_mixed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first=Path(tmp)/"A.pdf"
+            second=Path(tmp)/"B.pdf"
+            fixture(first)
+            fixture(second,rows=[ROWS[0],[*ROWS[1][:-1],"9"]])
+            with fitz.open() as d,fitz.open(first) as a,fitz.open(second) as b:
+                d.new_page()
+                d.insert_pdf(a)
+                d.insert_pdf(b)
+                cover,=entries(d,0)
+                self.assertEqual(cover["cut_list_unpositioned"]["tables"],[])
+                self.assertEqual(cover["cut_list_unpositioned"]["available_pages"],[2,3])
+                chosen,=entries(d,2)
+                self.assertIn("11 chapas listadas",chosen["status"])
+                self.assertEqual([t["page"] for t in chosen["cut_list_unpositioned"]["tables"]],[3])
+
     @unittest.skipUnless(os.getenv("FORMA3D_QA_METRIC_ITM"),"requires public ITM bundle")
     def test_real_trilingual_bundle_detected_but_footer_overprint_blocks_table(self):
         with fitz.open(os.environ["FORMA3D_QA_METRIC_ITM"]) as doc:
