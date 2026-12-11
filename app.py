@@ -1393,7 +1393,18 @@ class App(tk.Tk):
         body='Arquivos gerados:\n'+'\n'.join(done)+'\n\nPasta: '+str(root)
         if errors: body+='\n\nFalhas:\n'+'\n'.join(errors)
         messagebox.showinfo('Exportação',body)
-if __name__=='__main__': App().mainloop()
+def main(argv=None):
+    import sys
+    from offline_diagnostic import OPTION, run
+    args = sys.argv[1:] if argv is None else argv
+    if args and args[0] == OPTION:
+        return run(args[1:])
+    App().mainloop()
+    return 0
+
+
+if __name__=='__main__':
+    raise SystemExit(main())
 
 
 

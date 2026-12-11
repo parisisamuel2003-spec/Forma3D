@@ -244,3 +244,23 @@ e medidas; letras não lidas nunca são preenchidas pela sequência. A
 leitura continua sendo só de estoque para revisão, sem exportação SKP.
 Quando há ilustrações à volta, colunas ou faixas de cor podem sugerir
 onde fazer o recorte. Nem a cor nem o recorte comprovam nenhum dado.
+
+### Diagnóstico offline sem abrir a interface
+
+No PowerShell, na pasta do Forma3D, use um nome de arquivo novo:
+
+```powershell
+$p = Start-Process -FilePath .\Forma3D.exe -ArgumentList '--diagnostico-offline','diagnostico.json' -Wait -PassThru
+$p.ExitCode
+```
+
+O diagnóstico roda OCR em duas amostras internas, uma por idioma. Verifica a
+presença do Ollama e o tamanho dos arquivos que o manifesto do modelo declara.
+Usa as mesmas variáveis do app (`FORMA3D_LIGHT_PANEL`, `FORMA3D_LOCAL_AI_ROOT`,
+`FORMA3D_TESSDATA`); se usa o atalho com o Qwen leve, aplique a mesma configuração
+na sessão antes de executar. Não abre seus documentos, não inicia a IA, não
+baixa arquivos, não valida o hash dos pesos e não gera peças.
+
+- **0:** OCR e arquivos locais passaram na checagem preliminar.
+- **1:** consulte o novo JSON para saber o que faltou ou falhou.
+- **2:** argumentos ou destino inválidos; um arquivo existente não é sobrescrito.
