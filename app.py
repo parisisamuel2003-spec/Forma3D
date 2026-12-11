@@ -19,6 +19,7 @@ from caption_modules import draft as catalog_volume
 from drawer_view_links import combine as combine_drawer_views
 from drawer_details import NEXT as DRAWER_DETAIL_NEXT
 from catalog_review import page_summary, review_text, write_linked_review
+from door_interference import door_interference_message
 
 
 def caption_route(image, *, edited=False, extra=()):
@@ -1294,8 +1295,13 @@ class App(tk.Tk):
                     self.visual_draft={'kind':'measured_parts','model':data}
                 self.spec=spec;self.parts=parts;self.confirm.set(False);self.render()
                 if self.preview_meta: self.show_cabinet(self.preview_meta,manual=True)
-                self.note(('PRÉVIA • não usar para fabricação.\n'+'\n'.join(warnings)) if self.preview_meta or review_only else 'Projeto de peças individuais aberto.')
-                self.status.set(f'Projeto aberto • {len(parts)} peça(s)'+(' • somente para revisão' if self.preview_meta or review_only else ''))
+                note=(('PRÉVIA • não usar para fabricação.\n'+'\n'.join(warnings))
+                      if self.preview_meta or review_only else 'Projeto de peças individuais aberto.')
+                interference=door_interference_message(parts)
+                self.note(note+('\n\n'+interference if interference else ''))
+                self.status.set(f'Projeto aberto • {len(parts)} peça(s)'
+                                +(' • somente para revisão' if self.preview_meta or review_only else '')
+                                +(' • sobreposição de portas' if interference else ''))
                 return
             s=Spec(**data); parts=build(s)
             self.clear_project_reference()
@@ -1335,6 +1341,8 @@ class App(tk.Tk):
             return self.error('Confirme as cotas pedidas antes de exportar.')
         measured=bool(self.visual_draft and self.visual_draft.get('kind')=='measured_parts')
         if self.visual_draft and not measured: return self.error('A prévia parcial não pode ser exportada como modelo técnico.')
+        if self.parts and (interference:=door_interference_message(self.parts)):
+            return self.error('Exportação bloqueada. '+interference)
         if self.preview_meta or measured:
             if self.format.get() not in ('SKP moderno','SKP legado','PDF vistas','DXF faces'):
                 return self.error('Prévia: exporte apenas SKP, DXF faces ou PDF para revisão. Não é uma lista de fabricação.')

@@ -182,3 +182,15 @@ selecionada. A lista, sozinha, não autoriza montagem nem gera SKP.
 O leitor local de PDF também reconhece listas nativas com unidade em milímetros e cabeçalhos trilingues delimitados, inclusive abreviações de comprimento, largura e espessura. A tabela de chapas precisa ter bordas e legendas compatíveis; palavras soltas, colunas sem legenda ou linhas ilegíveis não viram cotas. Se uma grade vizinha de ferragens dividir a mesma moldura, o app separa as colunas pelas bordas dos cabeçalhos e confere a sequência de itens antes de exibir a lista.
 
 A leitura mantém material quando está impresso. Peças comuns e opções do móvel aparecem em grupos separados, sem somar opções concorrentes nem escolher uma pelo usuário. A lista é um diagnóstico para conferência, não define montagem, não gera SKP e não valida um projeto para fabricação.
+
+### Interferência na posição modelada das portas
+
+Ao abrir um projeto de peças ou tentar exportá-lo, o Forma3D verifica se portas
+retangulares identificadas no modelo ocupam volume em comum. Se isso acontecer,
+o aviso mostra os pares e a interseção nas três direções; a exportação fica
+bloqueada, mas o projeto editável em JSON pode ser salvo para corrigir as
+posições. O teste é local e não precisa do motor de IA.
+
+Contato sem volume em comum ou projeções coincidentes em alturas separadas não
+disparam esse bloqueio. Ele não comprova folga, ferragens, giro ou a segurança de
+geometrias não analisadas. Não muda medidas nem valida fabricação.
