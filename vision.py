@@ -695,9 +695,18 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
                 reliable_heading = isinstance(ocr,str) and (
                     picture.info.get('forma3d_imperial_table_hint') is True
                     or raster_imperial_stock.header_hint(ocr))
-                if not pdf_text.strip() and (reliable_heading or raster_imperial_stock.interested(ocr)):
-                    scan=picture.info.get('forma3d_raster_stock_original',picture)
-                    for row in raster_imperial_stock.entries(scan,tess,report_unreadable=reliable_heading):
+                if not pdf_text.strip():
+                    preserved=picture.info.get('forma3d_raster_stock_original')
+                    scan=preserved if isinstance(preserved,Image.Image) else picture
+                    text_probe=reliable_heading or raster_imperial_stock.interested(ocr)
+                    # Don't add double OCR to an arbitrary photo. A PDF page
+                    # independently verified to be a single full-page image can
+                    # still offer a bounded colour-table crop after text failed.
+                    panel=raster_imperial_stock.tinted_table_hint(scan) if text_probe or scan is not picture else None
+                    if not (text_probe or panel):
+                        continue
+                    for row in raster_imperial_stock.entries(
+                            scan,tess,report_unreadable=reliable_heading,panel=panel,panel_only=not text_probe):
                         if len(captured)>1:
                             row["label"]+=f" · referência {i}"
                         tables.append(row)

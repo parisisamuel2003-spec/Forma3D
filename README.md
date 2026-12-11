@@ -234,3 +234,13 @@ tentar as duas leituras da tabela sem depender do Qwen. Essa etapa não
 dispensa a identificação de quantidade, ordem de colunas e unidade nas
 duas leituras. Se nenhuma linha coincidir, o aplicativo orienta a usar
 o PDF original ou uma imagem nítida da tabela completa, sem montar peças.
+
+
+Em algumas listas com códigos por uma letra (A, B, C), o Forma3D separa
+a sequência dos códigos de chamadas alfabéticas soltas no desenho. A
+ordem das letras precisa ser coerente, sem duplicatas e sem misturar com
+IDs alfanuméricos. I e O ficam para conferência manual. As duas leituras checam cabeçalhos, quantidades, unidades
+e medidas; letras não lidas nunca são preenchidas pela sequência. A
+leitura continua sendo só de estoque para revisão, sem exportação SKP.
+Quando há ilustrações à volta, colunas ou faixas de cor podem sugerir
+onde fazer o recorte. Nem a cor nem o recorte comprovam nenhum dado.
