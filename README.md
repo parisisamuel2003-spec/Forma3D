@@ -206,3 +206,13 @@ e exibidas separadas das dimensões dos componentes.
 
 Essa leitura é local e não precisa de IA. É uma conferência do desenho, não
 libera geometria técnica ou SKP e não estima posições, espessuras ou folgas.
+
+### Cota pequena de espessura no modo leve
+
+Quando o Qwen não lê a espessura da chapa na imagem inteira, o Forma3D procura
+a própria inscrição do painel na imagem original. Se duas leituras locais do
+recorte coincidirem, com o rótulo e a unidade escritos na mesma linha, o app
+mostra o valor e destaca o trecho. Esse apoio não confirma nem preenche a cota
+por você. As três medidas continuam exigindo conferência antes de montar uma
+chapa de revisão. Inscrições de outra peça, números soltos ou valores
+conflitantes não viram medida.

@@ -3,6 +3,8 @@ from collections.abc import Mapping
 import math
 import re
 
+from PIL import Image, ImageOps
+
 from cabinet import input_fields
 from part_recovery import box, data_for
 from single_panel import COMPLEX, lines_for
@@ -21,6 +23,12 @@ HEADER = re.compile(r'^(?:painel retangular\s*(?:\||[-:–])\s*chapa unica|paine
 UNSUPPORTED = re.compile(r'\b(?:arm[aá]rio|estante|gavetas?|ganchos?|dobradi[cç]as?|ferragens?|perfurad\w*|inclinad\w*)\b')
 EXPLICIT = re.compile(r'^\s*(largura|altura|espessura)(?: total| da chapa| do painel)?\s*[:=–-]\s*(.+)$')
 AMOUNT = re.compile(r'(?<![\d.,+-])(\d+(?:[.,]\d+)?)\s*(mm|cm|m)\b')
+# The named object is required before a recovered cota can be proposed.
+_THICKNESS_LABEL = r'espessura (?:da chapa|do painel)'
+_THICKNESS_NUMBER = r'[0-9]{1,4}(?:[.,][0-9]{1,3})?\s*(?:mm|cm|m)'
+_THICKNESS_EXACT = re.compile(rf'{_THICKNESS_LABEL}\s*(?::|=|–|-)?\s*({_THICKNESS_NUMBER})\.?')
+_THICKNESS_HEADER_ONLY = re.compile(rf'{_THICKNESS_LABEL}\s*[:=–-]?')
+_THICKNESS_POSITION = re.compile(r'^(\d{1,4}),(\d{1,4}):\s+espessura[:=–-]?$')
 SCHEMA = {
     'type': 'object',
     'properties': {key: {'type': ['integer', 'null']} for key in FIELDS},
@@ -42,9 +50,10 @@ def inspect_source(text):
     axes = {key: set() for key in FIELDS}
     for line in rows:
         match = EXPLICIT.fullmatch(line)
-        if not match:
+        named = _THICKNESS_EXACT.fullmatch(line)
+        if not (match or named):
             continue
-        label, tail = match.groups()
+        label, tail = ('espessura', named[1]) if named else match.groups()
         key = label + '_mm'
         for number, unit in AMOUNT.findall(tail):
             try:
@@ -83,6 +92,9 @@ def review(state, *, warning=None):
     if suggestions:
         values = '; '.join(f'{LABELS[key]}: {suggestions[key]:g} mm' for key in FIELDS if key in suggestions)
         warnings.append('Sugestões da IA, ainda não confirmadas: ' + values + '.')
+    if (cropped := state.get('printed_crop_mm')) is not None:
+        value = f'{cropped:g}'.replace('.', ',')
+        warnings.append(f'Espessura lida no recorte da inscrição do painel: {value} mm. Confira antes de digitar.')
     if state.get('disagreements'):
         warnings.append('Sugestão descartada por divergência com a leitura da referência: '
                         + ', '.join(state['disagreements']) + '.')
@@ -95,6 +107,7 @@ def review(state, *, warning=None):
         'unit': 'mm', 'overall_mm': [], 'pieces': [],
         'questions': list(QUESTIONS.values()), 'warnings': warnings,
         'light_panel_review': True,
+        'reference_focus': state.get('printed_crop_focus'),
     }
 
 
@@ -161,3 +174,51 @@ def ambiguous_margin(im, ocr_text, read_crop):
             if _valid('espessura_mm', amount):
                 amounts.add(amount)
     return amounts if len(amounts)>1 else set()
+
+
+def supported_thickness_crop(im, full_ocr, axes, read_crop):
+    """Read one named thickness from a local crop; no model or confirmation."""
+    rows = lines_for(full_ocr)
+    thickness = [row for row in rows if re.search(r'\bespessura\b', row)]
+    if len(thickness) != 1 or not (
+            _THICKNESS_EXACT.fullmatch(thickness[0]) or _THICKNESS_HEADER_ONLY.fullmatch(thickness[0])):
+        return None  # competing label, different object, unitless or absent
+    anchors = []
+    for row in full_ocr.casefold().splitlines():
+        if m := _THICKNESS_POSITION.fullmatch(row.strip()):
+            anchors.append((int(m[1])/1000, int(m[2])/1000))
+    if len(anchors) != 1:
+        return None
+    x, y = anchors[0]
+    w, h = im.size
+    if min(w, h) < 240 or not (.055 < x < .81 and .035 < y < .965):
+        return None
+    left, top = max(0, round((x-.125)*w)), max(0, round((y-.027)*h))
+    right, bottom = min(w, round((x+.59)*w)), min(h, round((y+.026)*h))
+    crop = im.crop((left, top, right, bottom))
+    if min(crop.size) < 13:
+        return None
+    enlarged = ImageOps.autocontrast(crop.convert('L'))
+    if enlarged.width < 1800:
+        ratio = min(2.4, 1800/enlarged.width)
+        enlarged = enlarged.resize((round(enlarged.width*ratio), round(enlarged.height*ratio)),
+                                   Image.Resampling.LANCZOS)
+    reads = []
+    try:
+        for patch in (crop, enlarged):
+            lines = lines_for(read_crop(patch))
+            # Both renderings must read the entire label/value/unit on
+            # one line. A bare nearby number cannot become a thickness.
+            match = _THICKNESS_EXACT.fullmatch(lines[0]) if len(lines) == 1 else None
+            if not match:
+                return None
+            n = input_fields({'chapa_mm': match[1]})['chapa_mm']
+            if not _valid('espessura_mm', n):
+                return None
+            reads.append(n)
+    except (OSError, RuntimeError, TypeError, ValueError, AttributeError):
+        return None
+    known = axes.get('espessura_mm', set())
+    if reads[0] != reads[1] or any(n != reads[0] for n in known):
+        return None
+    return reads[0], [left/w, top/h, right/w, bottom/h]

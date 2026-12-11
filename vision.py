@@ -810,6 +810,9 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             try:
                 model=_light_panel_read(picture)
                 state['suggestions'],state['disagreements']=light_panel_assist.suggested(axes,model)
+                if isinstance(model,dict) and set(model)==set(light_panel_assist.FIELDS) and model['espessura_mm'] is None:
+                    if (printed:=light_panel_assist.supported_thickness_crop(picture,ocr or '',axes,offline_ocr)) is not None:
+                        state['printed_crop_mm'],state['printed_crop_focus']=printed
             except (KeyError,TypeError,ValueError,RuntimeError,OSError) as exc:
                 state['error']='A leitura leve não sugeriu cotas: '+str(exc)[:160]
             result=light_panel_assist.review(state)

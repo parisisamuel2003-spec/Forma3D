@@ -220,3 +220,137 @@ class LightPanelReviewTest(unittest.TestCase):
         self.assertEqual(payload['options']['num_ctx'],2048)
         self.assertEqual(payload['keep_alive'],0)
         self.assertEqual(api.call_args.kwargs['timeout'],60)
+
+
+class AnchoredThicknessCropTests(unittest.TestCase):
+    TAG = "221,835: ESPESSURA\n406,835: 21\n445,835: mm"
+    PRINTED = "Espessura da chapa 21 mm"
+    NO_THICKNESS = {**SUGGESTED, "espessura_mm":None}
+
+    def setUp(self):
+        enabled = patch.dict(os.environ, {"FORMA3D_LIGHT_PANEL":"1"})
+        enabled.start()
+        self.addCleanup(enabled.stop)
+
+    def invoke(self, source, reads, *, model=None, im=None):
+        state={}
+        with patch.object(vision,"offline_ocr",side_effect=[source,*reads]) as ocr, \
+             patch.object(vision,"_light_panel_read",return_value=model or self.NO_THICKNESS) as pilot, \
+             patch.object(vision,"_chat",side_effect=AssertionError("not the full AI")):
+            r=vision.analyze(im or picture(),"","",session=state)
+        pilot.assert_called_once()
+        return state,r,ocr
+
+    def test_crop_recovery_still_requires_all_three_confirmations_and_no_more_model_calls(self):
+        im=picture()
+        source=f"{SOURCE}\n{self.PRINTED}\n{self.TAG}"
+        state,r,ocr=self.invoke(source,[self.PRINTED,self.PRINTED],im=im)
+        self.assertEqual(ocr.call_count,3)
+        first, second=(c.args[0] for c in ocr.call_args_list[1:])
+        self.assertLess(first.height,im.height)
+        self.assertGreater(second.width,first.width)
+        self.assertEqual(state["light_panel_state"]["printed_crop_mm"],21)
+        self.assertNotIn("espessura_mm",state["light_panel_state"]["suggestions"])
+        self.assertIn("recorte da inscrição do painel: 21 mm",r["warnings"][1])
+        x0,y0,x1,y1=r["reference_focus"]
+        self.assertTrue(0<=x0<.221<x1<=1 and 0<=y0<.835<y1<=1)
+        self.assertEqual(r["pieces"],[])
+        self.assertEqual(r["questions"],list(assist.QUESTIONS.values()))
+        self.assertTrue(state["raster_ai_pending"])
+        state["reply_fields"]={k:v for k,v in TYPED.items() if k!=assist.QUESTIONS["espessura_mm"]}
+        with patch.object(vision,"offline_ocr",side_effect=AssertionError("same state")),\
+             patch.object(vision,"_light_panel_read",side_effect=AssertionError("do not rerun")):
+            self.assertEqual(vision.analyze(im,"","",session=state)["pieces"],[])
+            state["reply_fields"][assist.QUESTIONS['espessura_mm']]="22 mm"
+            done=vision.analyze(im,"","",session=state)
+        self.assertEqual(done["pieces"][0]["size_mm"],[1200,22,600])
+        self.assertIn("Não usar para fabricação",done["warnings"][0])
+
+    def test_bare_unitless_foreign_or_unlocated_label_does_not_crop(self):
+        for line, tag in (
+            ("Espessura da chapa 21",self.TAG),
+            ("Espessura do fundo 21 mm",self.TAG),
+            ("Espessura da chapa 21 mm",self.TAG+"\n818,243: ESPESSURA"),
+            ("Espessura da chapa 21 mm",""),("",self.TAG),
+        ):
+            with self.subTest(line=line,tag=tag):
+                state,r,ocr=self.invoke(f"{SOURCE}\n{line}\n{tag}",[])
+                ocr.assert_called_once()
+                self.assertNotIn('printed_crop_mm',state["light_panel_state"])
+                self.assertFalse(r["pieces"])
+
+    def test_both_full_crop_lines_must_agree_with_full_reference(self):
+        for reads in (
+            [self.PRINTED,"Espessura da chapa 24 mm"],
+            ["21 mm",self.PRINTED],
+            ["Espessura da chapa 21",self.PRINTED],
+            ["Espessura do fundo 21 mm",self.PRINTED],
+            ["Espessura da chapa 24 mm","Espessura da chapa 24 mm"],
+        ):
+            with self.subTest(reads=reads):
+                state,_,_=self.invoke(f"{SOURCE}\n{self.PRINTED}\n{self.TAG}",reads)
+                self.assertNotIn("printed_crop_mm",state["light_panel_state"])
+
+    def test_only_explicit_missing_thickness_triggers_recovery(self):
+        source=f"{SOURCE}\n{self.PRINTED}\n{self.TAG}"
+        state,r,ocr=self.invoke(source,[],model={**SUGGESTED,"espessura_mm":21})
+        ocr.assert_called_once()
+        self.assertNotIn("printed_crop_mm",state["light_panel_state"])
+        self.assertFalse(r["pieces"])
+
+    def test_unit_conversion_from_two_crop_reads_when_full_ocr_only_finds_label(self):
+        line="Espessura do painel: 1,85 cm"
+        source=f"{SOURCE}\nEspessura do painel:\n{self.TAG}"
+        state,r,_=self.invoke(source,[line,"Espessura do painel 18,5 mm"])
+        self.assertEqual(state["light_panel_state"]["printed_crop_mm"],18.5)
+        self.assertIn("18,5 mm",r["warnings"][1])
+
+
+    @unittest.skipUnless(os.name == "nt", "Tk window test on Windows")
+    def test_windows_warning_remains_blank_and_cannot_export(self):
+        from PIL import ImageTk
+        a=app.App()
+        self.addCleanup(a.destroy)
+        im=picture()
+        a.thumb=ImageTk.PhotoImage(im.resize((155,110)),master=a)
+        a.ref.create_image(160,56,image=a.thumb)
+        state,result,_=self.invoke(f"{SOURCE}\n{self.PRINTED}\n{self.TAG}",[self.PRINTED,self.PRINTED],im=im)
+        a.ai_result(result,a.analysis_revision,state)
+        a.update_idletasks()
+        self.assertIn("21 mm",a.notes.get("1.0","end"))
+        self.assertTrue(a.ref.find_withtag("cota_foco"))
+        self.assertEqual([v.get() for v in a.answers.values()],["","",""])
+        self.assertFalse(a.parts)
+        self.assertFalse(a.confirm.get())
+        with patch.object(app.filedialog,"askdirectory") as dir,patch.object(app.messagebox,"showerror") as err:
+            a.export()
+        dir.assert_not_called()
+        self.assertIn("Confirme as cotas",err.call_args.args[1])
+
+
+@unittest.skipUnless(os.getenv("FORMA3D_QA_PANEL_CROP_DIR"), "requires separately rendered synthetic source files")
+class LivePanelCropTests(unittest.TestCase):
+    def test_real_ocr_at_import_with_deliberately_missing_model_field(self):
+        case_files=Path(os.environ["FORMA3D_QA_PANEL_CROP_DIR"])
+        expected={"painel-validado":21,"painel-decimal":18.5,"painel-espessura-omissa":None,
+                  "painel-sem-unidade":None,"painel-outra-peca":None}
+        with patch.dict(os.environ,{"FORMA3D_LIGHT_PANEL":"1"}):
+            for name, value in expected.items():
+                with self.subTest(name=name):
+                    s={}
+                    im,txt,n=vision.load_reference(case_files/(name+".png"))
+                    self.assertEqual(n,1)
+                    with patch.object(vision,"_light_panel_read",return_value=AnchoredThicknessCropTests.NO_THICKNESS) as model, \
+                         patch.object(vision,"_chat",side_effect=AssertionError("do not use 9B")):
+                        r=vision.analyze(im,txt,"",session=s)
+                    model.assert_called_once()
+                    self.assertEqual(s["light_panel_state"].get("printed_crop_mm"),value)
+                    self.assertEqual(r["pieces"],[])
+                    self.assertTrue(s["raster_ai_pending"])
+            for case,error in (("painel-conflitante","Cotas conflitantes"),("painel-rotacao","Modo leve")):
+                with self.subTest(case=case):
+                    im,txt,_=vision.load_reference(case_files/(case+".png"))
+                    with patch.object(vision,"_light_panel_read") as model:
+                        with self.assertRaisesRegex(ValueError,error):
+                            vision.analyze(im,txt,"",session={})
+                    model.assert_not_called()
