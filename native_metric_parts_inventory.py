@@ -158,9 +158,11 @@ def entries(doc,selected_page=None):
             continue
         parsed=[]
         ambiguous=False
+        inventory_heading=bool(re.search(r"\b(?:lista|relacao) de pecas\b",native))
         try:
             if page.rotation:
-                unresolved.append(page.number+1)
+                if inventory_heading:
+                    unresolved.append(page.number+1)
                 continue
             found=page.find_tables(strategy="lines").tables
             if len(found)<=12:
@@ -176,7 +178,7 @@ def entries(doc,selected_page=None):
             parsed=[]
         if len(parsed)==1 and not ambiguous:
             tables.extend(parsed)
-        else:
+        elif inventory_heading or ambiguous or parsed:
             unresolved.append(page.number+1)
     if not (tables or unresolved):
         return []

@@ -102,6 +102,13 @@ class NativeMetricPartsInventory(unittest.TestCase):
         self.assertIsNone(entry["cut_list_unpositioned"]["unit"])
         self.assertEqual(entry["cut_list_unpositioned"]["tables"],[])
 
+    def test_prose_with_dimensions_terms_does_not_capture_an_unrelated_drawing(self):
+        with fitz.open() as d:
+            p=d.new_page()
+            p.insert_text((35,80),"Descrição do produto: comprimento, largura, espessura e quantidade.")
+            p.insert_text((35,110),"Este desenho não contém uma tabela de peças.")
+            self.assertEqual(entries(d),[])
+
     def test_long_bundle_requires_explicit_page_without_combining_other_items(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"produtos.pdf"
