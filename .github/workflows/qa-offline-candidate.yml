@@ -45,7 +45,7 @@ jobs:
       - name: Regressão de exportação, painel e estante no Windows
         run: python -m unittest -v test_engine test_export_files test_export_layout test_runtime_local_ai test_offline_diagnostic.OfflineDiagnostic test_offline_ai_probe test_light_panel_assist test_stock_bookcase_review test_imperial_material_list test_native_metric_parts_inventory test_native_projection_schedule test_project_switch test_door_interference test_native_linked_cabinet_views test_raster_imperial_stock
       - name: Geometrias complexas e bloqueios de cotas
-        run: python -m unittest -v test_underlaid_drawer_review test_rabbeted_inventory test_native_rabbet_detail test_profile_geometry test_cabinet_projection_merge test_multiview test_round_table test_cabinet_sliding_panels
+        run: python -m unittest -v test_underlaid_drawer_review test_rabbeted_inventory test_native_rabbet_detail test_profile_geometry test_cabinet_projection_merge test_multiview test_raster_ai_guard test_round_table test_cabinet_sliding_panels
       - name: Compilar executável de teste separado
         run: python -m PyInstaller --noconfirm --clean --onedir --windowed --name Forma3D --collect-all openskp --collect-all ezdxf --collect-all pymupdf app.py
       - name: Preparar e testar a abertura da candidata

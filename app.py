@@ -342,7 +342,15 @@ class App(tk.Tk):
         self.changed(); self.views_status.set(f'{1+len(self.extra_views)} vistas do móvel • PDFs extras usam a primeira página')
         return True
     def add_requested_views(self):
+        shape_pending=(self.visual_draft or {}).get('shape_needs_reference') is True
+        written=self.ai_session.get('cabinet_answers',{}) if shape_pending else {}
+        typed={key:value for key,value in written.items()
+               if key in ('largura_mm','altura_mm','profundidade_mm')}
         if self.add_views():
+            # The reference is the same; retain only the external values the
+            # person typed. Facts and geometry are recomputed with the new view.
+            if typed:
+                self.ai_session['cabinet_answers']=typed
             self.run_ai()
     def clear_views(self):
         if not self.extra_views: return
@@ -1156,6 +1164,14 @@ class App(tk.Tk):
                 return
             if draft and draft.get('kind')=='estimated':
                 self.visual_draft=draft;self.preview_meta=None;self.spec=spec;self.parts=parts;self.confirm.set(False)
+                if draft.get('shape_needs_reference') is True:
+                    self.show_questions(['Adicione um desenho cotado das peças ou um corte que mostre o interior.'])
+                    self.ai_btn.configure(text='Gerar 3D')
+                    self.render(); self.progress_finish('questions')
+                    self.progress_title.set('Forma e peças não confirmadas')
+                    self.note('Não é necessário repetir as cotas externas já informadas.\n'+'\n'.join(warnings))
+                    self.status.set('Apenas prévia: falta uma referência que comprove a forma e as peças.')
+                    return
                 if data.get('shape_refinement') in ('measure','view'):
                     if data['shape_refinement']=='measure':
                         self.show_questions(questions,offer_cabinet=False)
@@ -1230,6 +1246,8 @@ class App(tk.Tk):
         for _,poly,col in sh:
             pts=[v for q in poly for v in (tr(*q)[0],h-tr(*q)[1])]; c.create_polygon(pts,fill='#%02x%02x%02x'%col,outline='#65707a',width=1)
         draft_label={'envelope':'VOLUME EXTERNO • geometria ainda não modelada','partial':'RASCUNHO PARCIAL • geometria não conferida','measured_parts':'PRÉVIA DE PEÇAS • não usar para fabricação','diagram':'VOLUME EXTERNO • confira os eixos lidos no desenho','estimated':'PRÉVIA • contém medidas estimadas'}.get((self.visual_draft or {}).get('kind'))
+        if (self.visual_draft or {}).get('shape_needs_reference') is True:
+            draft_label='PRÉVIA • forma e peças não confirmadas'
         if draft_label:
             c.create_text(12,12,anchor='nw',text=draft_label,fill='#995a18',font=('Segoe UI',10,'bold'))
             return

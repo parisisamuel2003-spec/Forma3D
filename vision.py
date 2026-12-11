@@ -896,6 +896,14 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
         # A raster-only AI observation cannot authenticate itself. Record this
         # explicitly so cached continuation can't upgrade it to PDF evidence.
         session['raster_ai_evidence'] = any(not pdf_text.strip() for _,pdf_text,_ in captured)
+        # Confirming only an envelope cannot prove that the reference is a solid
+        # box. Keep this independent of model observations (including on resume).
+        # The narrow single-panel path already has an explicit source heading
+        # and view checks; missing/ambiguous OCR is not shape evidence.
+        session['raster_simple_panel_source'] = (
+            len(captured) == 1 and session['raster_ai_evidence']
+            and light_panel_assist.inspect_source(captured[0][2] or '') is not None
+        )
         native_labels,native_conflicts,_=labelled_dimensions([pdf_text for _,pdf_text,_ in captured])
         session.update(facts=facts,image=image,observations=observed,ocr_warning=warning,labelled=labelled,label_conflicts=label_conflicts,diagram=diagram,
                        native_labels=native_labels,native_conflicts=native_conflicts)
@@ -1014,10 +1022,12 @@ Tampo em L ou U é uma peça profile em xy, sem preencher o recorte; painel incl
             session['raster_ai_pending']=bool(session['questions'])
         if session['questions']:
             result['visual_draft']=provisional(provisional_facts,{},rejected,result)
-        elif estimated or (raster_fallback and not _raster_whole_box(result)):
+        elif estimated or (raster_fallback and not (
+                session.get('raster_simple_panel_source') is True and _raster_whole_box(result))):
             result['visual_draft']={'kind':'estimated','model':result.copy()}
             if raster_fallback:
-                result['warnings'].append('As cotas externas foram confirmadas; a geometria interna lida pela IA é só uma prévia e não pode ser exportada.')
+                result['visual_draft']['shape_needs_reference']=True
+                result['warnings'].append('Cotas externas confirmadas não comprovam a forma nem as peças. A geometria sugerida é só uma prévia e não pode ser exportada como modelo técnico.')
         for msg in scale_notes:
             if msg not in result['warnings']: result['warnings'].append(msg)
         for msg in conflicts:

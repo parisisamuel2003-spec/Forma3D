@@ -1,4 +1,5 @@
 from copy import deepcopy
+import os
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -16,6 +17,10 @@ OBS = {'views':[], 'dimensions':[], 'components':[], 'uncertainties':[],
        'measurements':[{'name':'altura_mm','mm':431,'source':'suposta cota lateral'}],
        'visual_volume':{'altura_mm':431,'largura_mm':983,'profundidade_mm':17}}
 BASE = {'largura_mm':983,'profundidade_mm':17}
+
+
+SIMPLE_PANEL_TITLE = 'CHAPA RETANGULAR ÚNICA\nVISTA FRONTAL\nVISTA SUPERIOR'
+
 
 
 def model(h, split=False):
@@ -64,7 +69,8 @@ class RasterAIGuard(unittest.TestCase):
         _,parts,questions,_=parse_geometry(output)
         self.assertEqual(questions,[])
         self.assertEqual(parts[0].size,(983,17,481))
-        self.assertNotIn('visual_draft',output)
+        self.assertEqual(output['visual_draft']['kind'],'estimated')
+        self.assertFalse(self.session['raster_simple_panel_source'])
 
     def test_confirmed_envelope_does_not_prove_multiple_pieces(self):
         self.initial('')
@@ -74,6 +80,83 @@ class RasterAIGuard(unittest.TestCase):
         app=SimpleNamespace(busy=False,ai_session=self.session,visual_draft=output['visual_draft'],error=Mock())
         App.export(app)
         app.error.assert_called_once_with('A prévia parcial não pode ser exportada como modelo técnico.')
+
+    def test_outer_dimensions_do_not_release_complex_reference_as_a_solid_box(self):
+        self.initial(SIMPLE_PANEL_TITLE+'\nGAVETEIRO DE ENSAIO')
+        with patch('vision._chat',return_value=model(481)):
+            output=analyze(None,'','',session=self.session,user_dimensions={**BASE,'altura_mm':481})
+        self.assertEqual(output['overall_mm'],[983,17,481])
+        self.assertEqual(len(output['pieces']),1)
+        self.assertEqual(output['visual_draft']['kind'],'estimated')
+        self.assertFalse(self.session['raster_simple_panel_source'])
+        self.assertFalse(self.session['raster_ai_pending'])
+        app=SimpleNamespace(busy=False,ai_session=self.session,visual_draft=output['visual_draft'],error=Mock())
+        with patch('app.filedialog.askdirectory') as choose:
+            App.export(app)
+        choose.assert_not_called()
+        app.error.assert_called_once_with('A prévia parcial não pode ser exportada como modelo técnico.')
+        app.error.reset_mock()
+        with patch('app.filedialog.asksaveasfilename') as save:
+            App.save_project(app)
+        save.assert_not_called()
+        app.error.assert_called_once_with('Finalize as cotas e peças antes de salvar como projeto. Esta prévia é só visual.')
+
+    def test_shape_review_requests_a_drawing_not_already_confirmed_dimensions(self):
+        self.initial('Gaveteiro')
+        with patch('vision._chat',return_value=model(481)):
+            output=analyze(None,'','',session=self.session,user_dimensions={**BASE,'altura_mm':481})
+        ui=SimpleNamespace(analysis_revision=7,ai_session=self.session)
+        for callback in ('set_analysis_buttons','reference_focus','show_questions','ai_btn','confirm',
+                         'render','progress_finish','progress_title','note','status','error'):
+            setattr(ui,callback,Mock())
+        App.ai_result(ui,output,7,self.session)
+        ui.error.assert_not_called()
+        ui.show_questions.assert_called_once_with(['Adicione um desenho cotado das peças ou um corte que mostre o interior.'])
+        ui.progress_title.set.assert_called_once_with('Forma e peças não confirmadas')
+        self.assertIs(ui.visual_draft['shape_needs_reference'],True)
+        self.assertIsNone(ui.preview_meta)
+
+    def test_adding_shape_reference_retains_only_dimensions_typed_for_this_object(self):
+        spec={**BASE,'altura_mm':481}
+        ui=SimpleNamespace(visual_draft={'shape_needs_reference':True},
+                           ai_session={'cabinet_answers':{**spec,'portas':3},'facts':{'a':'stale'},
+                                       'dimension_evidence':{'chapa_mm':32}},run_ai=Mock())
+        def add_view():
+            ui.ai_session={};ui.visual_draft=None
+            return True
+        ui.add_views=add_view
+        App.add_requested_views(ui)
+        self.assertEqual(ui.ai_session,{'cabinet_answers':spec})
+        ui.run_ai.assert_called_once_with()
+
+    @unittest.skipUnless(os.name=='nt','testa a janela Tk no Windows')
+    def test_windows_shape_check_asks_for_part_drawing_and_disables_technical_export(self):
+        self.initial('GAVETEIRO DE ENSAIO')
+        with patch('vision._chat',return_value=model(481)):
+            output=analyze(None,'','',session=self.session,user_dimensions={**BASE,'altura_mm':481})
+        ui=App()
+        try:
+            ui.withdraw()
+            ui.ai_result(output,ui.analysis_revision,self.session)
+            ui.update_idletasks()
+            self.assertEqual(ui.answers,{})
+            self.assertEqual(ui.preview_btn.cget('text'),'Adicionar imagem ou PDF')
+            self.assertEqual(ui.progress_title.get(),'Forma e peças não confirmadas')
+            self.assertFalse(ui.confirm.get())
+            ui.confirm.set(True)
+            with patch.object(ui,'error') as error,patch('app.filedialog.askdirectory') as choose:
+                ui.export()
+            choose.assert_not_called()
+            error.assert_called_once_with('A prévia parcial não pode ser exportada como modelo técnico.')
+        finally:
+            ui.destroy()
+
+    def test_recognized_single_panel_does_not_release_invented_multiple_pieces(self):
+        self.initial(SIMPLE_PANEL_TITLE)
+        self.assertTrue(self.session['raster_simple_panel_source'])
+        with patch('vision._chat',return_value=model(481,split=True)):
+            output=analyze(None,'','',session=self.session,user_dimensions={**BASE,'altura_mm':481})
+        self.assertEqual(output['visual_draft']['kind'],'estimated')
 
     def test_digital_p02_exports_one_editable_component_after_answer(self):
         import re
@@ -89,7 +172,7 @@ class RasterAIGuard(unittest.TestCase):
             _,picture=render('P02',svg,root)
             with Image.open(picture) as raw:
                 self.picture=raw.convert('RGB')
-            first=self.initial('')
+            first=self.initial(SIMPLE_PANEL_TITLE)
             answer,_=collect_replies({first['questions'][0]:'481'})
             with patch('vision._chat',return_value=model(481)):
                 result=analyze(self.picture,'','',session=self.session,
