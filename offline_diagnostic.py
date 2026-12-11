@@ -29,11 +29,20 @@ def _ocr(folder, lang, sample):
 
         image = Image.new('RGB', (1000, 250), 'white')
         draw = ImageDraw.Draw(image)
-        draw.text((55, 80), sample, font=ImageFont.load_default(size=44), fill='black')
+        try:
+            font = ImageFont.load_default(size=44)
+        except TypeError:  # Pillow 10.0 still uses a fixed-size bitmap default.
+            strip = Image.new('L', (250, 22), 'white')
+            ImageDraw.Draw(strip).text((2, 3), sample, fill='black')
+            image.paste(strip.resize((750, 66), Image.Resampling.NEAREST), (55, 80))
+        else:
+            draw.text((55, 80), sample, font=font, fill='black')
         text = offline_ocr(image, folder, language=lang)
         first_line = next((line for line in text.splitlines() if line.strip()), '')
         return {'estado': 'ok' if _normalized(first_line) == sample else 'texto_divergente'}
-    except (ValueError, RuntimeError, OSError, ImportError):
+    except Exception:
+        # The OCR library raises native-binding exceptions on malformed language data.
+        # Report the failed probe without exposing filesystem paths or stopping the checks.
         return {'estado': 'falha_leitura'}
 
 

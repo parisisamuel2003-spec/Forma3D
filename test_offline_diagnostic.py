@@ -109,7 +109,9 @@ class OfflineDiagnostic(unittest.TestCase):
         self.assertFalse(info['pronto_para_ensaio'])
         self.assertEqual(info['ocr'], {'por': {'estado': 'texto_divergente'},
                                        'eng': {'estado': 'dados_ausentes'}})
-        self.reader.side_effect = RuntimeError('OCR falhou')
+        class NativeOcrError(Exception):
+            pass
+        self.reader.side_effect = NativeOcrError('OCR falhou')
         self.assertEqual(check.diagnose()['ocr']['por']['estado'], 'falha_leitura')
 
     def test_invalid_runtime_root(self):
@@ -176,8 +178,16 @@ class PackagedDiagnostic(unittest.TestCase):
             self.assertEqual(read(damaged)['ocr'], {'por': {'estado': 'dados_ausentes'},
                                                     'eng': {'estado': 'dados_ausentes'}})
             self.assertEqual(read(damaged)['arquivos_modelo']['estado'], 'manifesto_invalido')
+            corrupt = root / 'ocr quebrado'
+            corrupt.mkdir()
+            (corrupt / 'eng.traineddata').write_bytes(b'not an OCR model')
+            corrupt_report = root / 'ocr-corrompido.json'
+            self.assertEqual(invoke(corrupt_report, FORMA3D_TESSDATA=str(corrupt)), 1)
+            self.assertEqual(read(corrupt_report)['ocr'], {'por': {'estado': 'dados_ausentes'},
+                                                           'eng': {'estado': 'falha_leitura'}})
             self.assertEqual({p.name for p in root.iterdir()},
-                             {'kit fake', good.name, general.name, damaged.name})
+                             {'kit fake', good.name, general.name, damaged.name,
+                              corrupt.name, corrupt_report.name})
 
 
 if __name__ == '__main__':
