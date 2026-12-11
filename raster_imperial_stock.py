@@ -26,6 +26,35 @@ def interested(ocr):
     return bool(_START.search(ocr) and "MATERIAL" in upper and "PART" in upper and "QTY" in upper)
 
 
+# A damaged QTY label can trigger a second look, never accept a row. Both
+# positional readings still require the printed QTY column and TH x W x L.
+_HEADER_HINT = re.compile(
+    r"\bPART NAME (?:[A-Z0-9.]{1,8} ){0,2}MATERIAL T(?:H)? *[X×] *W *[X×] *L\b"
+)
+
+
+def header_hint(ocr):
+    """Check ordered heading evidence before the general OCR text is truncated."""
+    if not isinstance(ocr, str):
+        return False
+    lead = " ".join(ocr[:20000].upper().split())[:720]
+    title = _START.search(lead)
+    return bool(title and _HEADER_HINT.search(lead, title.end(), min(len(lead), title.end() + 180)))
+
+
+def unreadable_entry():
+    """Keep a failed stock reading diagnostic; don't turn it into a model."""
+    return dict(
+        label="Lista raster em polegadas",
+        status="Lista localizada • linhas ilegíveis",
+        note=("Identifiquei a lista de estoque, mas as duas leituras locais não confirmaram nenhuma linha. "
+              "Use o PDF original ou uma imagem nítida da tabela inteira, incluindo os títulos das colunas. "
+              "Nenhuma montagem ou exportação SKP liberada."),
+        draft=None, focus=None, diagnostic=True, raster_stock_review=True,
+        cut_list_unpositioned={"rows": [], "aprox_linhas_para_revisar": None, "technical_export_allowed": False},
+    )
+
+
 def original_single_image(page):
     """Keep native pixels only when the entire rendered page is one image."""
     try:
@@ -177,9 +206,11 @@ def _words(image,tessdata):
         return [(a/w,b/h,c/w,e/h,s) for a,b,c,e,s,*_ in page.get_text('words')]
 
 
-def entries(image,tessdata):
-    if image is None or not (tessdata/'eng.traineddata').is_file() or min(image.size)<420:
+def entries(image,tessdata, *, report_unreadable=False):
+    if image is None or not (tessdata/'eng.traineddata').is_file():
         return []
+    if min(image.size)<420:
+        return [unreadable_entry()] if report_unreadable else []
     try:
         source=image.convert('L')
         # Bounded memory. Use the original/size-limited gray and another
@@ -191,9 +222,9 @@ def entries(image,tessdata):
             second=second.resize(tuple(round(x*scale) for x in second.size),Image.Resampling.BICUBIC)
         report=compare(_words(source,tessdata),_words(second,tessdata))
     except (ValueError,TypeError,RuntimeError,OSError,OverflowError):
-        return []
-    if report is None:
-        return []
+        report=None
+    if not report or not report['rows']:
+        return [unreadable_entry()] if report_unreadable else []
     note=["Lista de estoque da imagem, em espessura × largura × comprimento. Apenas linhas que coincidiram nas duas leituras.",
           "A lista não define posições, desníveis das frentes, encaixes ou folgas. Para isso, confira as cotas nos detalhes do móvel."]
     def fmt(mm):

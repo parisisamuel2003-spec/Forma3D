@@ -78,6 +78,67 @@ class CompareRasterStock(unittest.TestCase):
         self.assertIsNone(stock.compare(a,b))
         self.assertFalse(stock.interested("Cutting list from another page"))
 
+    def test_wide_gaps_and_damaged_qty_only_trigger_a_strict_check(self):
+        heading="CUTTING LIST"+" "*4200+"PART NAME ary. MATERIAL TH X W X L"
+        self.assertFalse(stock.interested(heading))
+        self.assertTrue(stock.header_hint(heading))
+        self.assertFalse(stock.header_hint(heading.replace("TH X W X L","W X TH X L")))
+        self.assertFalse(stock.header_hint(heading.replace("CUTTING LIST","STOCK PHOTO")))
+        self.assertFalse(stock.header_hint("Cutting list | parts | qty | thick materials"))
+        expected=fixture(ROWS)
+        damaged=fixture(ROWS,labels=("PART","NAME","ary.","MATERIAL","TH X W X L"))
+        self.assertIsNone(stock.compare(expected,damaged))
+        self.assertIsNone(stock.compare(damaged,damaged))
+
+    def test_recovery_uses_hint_without_relaxing_quantity_or_export(self):
+        img=Image.new("RGB",(920,1200),"white")
+        img.info["forma3d_imperial_table_hint"]=True
+        title="general output clipped before headers"
+        quantities=fixture(ROWS)
+        changed=list(ROWS[0]); changed[2]="13"
+        altered=fixture([changed,*ROWS[1:]])
+        with patch('vision.offline_ocr',return_value=title), \
+             patch.object(stock,'_words',side_effect=[quantities,altered]), \
+             patch.object(Path,'is_file',return_value=True), \
+             patch('vision._chat',side_effect=AssertionError('no AI')) as ai:
+            result=vision.analyze(img,'','')
+        self.assertEqual(ai.call_count,0)
+        self.assertFalse(result['pieces'])
+        [item]=result['pdf_caption_items']
+        report=item['cut_list_unpositioned']
+        self.assertEqual([x['code'] for x in report['rows']],['M2','M3'])
+        self.assertFalse(report['technical_export_allowed'])
+
+    def test_unreadable_stock_list_advises_original_without_ai_geometry(self):
+        img=Image.new("RGB",(920,1200),"white")
+        title="CUTTING LIST PART NAME ary. MATERIAL TH X W X L"
+        left=fixture(ROWS)
+        unreadable=fixture(ROWS,labels=("PART","NAME","ary.","MATERIAL","TH X W X L"))
+        with patch('vision.offline_ocr',return_value=title), \
+             patch.object(stock,'_words',side_effect=[left,unreadable]), \
+             patch.object(Path,'is_file',return_value=True), \
+             patch('vision._chat',side_effect=AssertionError('no AI')) as ai:
+            result=vision.analyze(img,'','')
+        self.assertEqual(ai.call_count,0)
+        self.assertFalse(result['pieces'])
+        [item]=result['pdf_caption_items']
+        self.assertIn('PDF original', item['note'])
+        report=item['cut_list_unpositioned']
+        self.assertEqual(report['rows'],[])
+        self.assertIsNone(report['aprox_linhas_para_revisar'])
+        self.assertIsNone(item['draft'])
+        self.assertFalse(report['technical_export_allowed'])
+
+    def test_too_small_table_gets_a_request_for_the_full_reference(self):
+        image=Image.new("RGB",(360,440),"white")
+        with patch.object(Path,'is_file',return_value=True), \
+             patch.object(stock,'_words',side_effect=AssertionError("don't OCR below threshold")):
+            self.assertEqual(stock.entries(image,Path('.')),[])
+            [item]=stock.entries(image,Path('.'),report_unreadable=True)
+        self.assertTrue(item['diagnostic'])
+        self.assertIn('PDF original',item['note'])
+        self.assertFalse(item['cut_list_unpositioned']['technical_export_allowed'])
+
     def test_original_pixels_only_if_pdf_page_is_just_one_unmodified_image(self):
         body=BytesIO()
         Image.new("RGB",(720,900),"white").save(body,format="PNG")
@@ -121,6 +182,23 @@ class CompareRasterStock(unittest.TestCase):
         a.ai_result(r,a.analysis_revision,{})
         self.assertIn('M1',a.notes.get('1.0','end'))
         self.assertIn('Só estoque'.casefold(),a.status.get().casefold())
+        self.assertFalse(a.parts)
+        a.confirm.set(True)
+        with patch('app.filedialog.askdirectory') as chooser,patch('app.messagebox.showerror') as erro:
+            a.export()
+        chooser.assert_not_called()
+        self.assertIn('Gere um modelo',erro.call_args.args[1])
+
+
+    @unittest.skipUnless(os.name=='nt',"Tk window test on Windows CI")
+    def test_windows_unreadable_inventory_remains_nonexportable(self):
+        from app import App
+        a=App()
+        self.addCleanup(a.destroy)
+        result=vision.pdf_caption_items.choose([stock.unreadable_entry()])
+        a.ai_result(result,a.analysis_revision,{})
+        self.assertIn('PDF original',a.notes.get('1.0','end'))
+        self.assertIn('ilegíveis',a.status.get())
         self.assertFalse(a.parts)
         a.confirm.set(True)
         with patch('app.filedialog.askdirectory') as chooser,patch('app.messagebox.showerror') as erro:

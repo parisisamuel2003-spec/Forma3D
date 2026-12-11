@@ -319,7 +319,13 @@ def offline_ocr(im,tessdata=None,*,language='por+eng'):
     buf=io.BytesIO(); gray.convert('RGB').save(buf,format='PNG')
     pix=fitz.Pixmap(buf.getvalue())
     with fitz.open('pdf',pix.pdfocr_tobytes(language=language,tessdata=str(folder))) as doc:
-        return doc[0].get_text(sort=True)[:2200]+'\n'+positioned_words(doc[0],frame)[:2200]
+        page=doc[0]
+        ordered=page.get_text(sort=True)
+        # Tabs/wide column gaps can consume the generic OCR budget before a
+        # complete heading. Use the already generated text to flag a scan;
+        # the raster reader still independently verifies both positional passes.
+        im.info['forma3d_imperial_table_hint']=raster_imperial_stock.header_hint(ordered)
+        return ordered[:2200]+'\n'+positioned_words(page,frame)[:2200]
 
 EVIDENCE_SCHEMA={'type':'object','properties':{k:STRINGS for k in ('views','dimensions','components','uncertainties')},'required':['views','dimensions','components','uncertainties'],'additionalProperties':False}
 
@@ -686,9 +692,12 @@ def analyze(im,text,instructions,progress=None,session=None,cabinet_answers=None
             tess=Path(os.environ.get("FORMA3D_TESSDATA") or app_root()/"tessdata")
             tables=[]
             for i,(picture,pdf_text,ocr) in enumerate(captured,1):
-                if not pdf_text.strip() and raster_imperial_stock.interested(ocr):
+                reliable_heading = isinstance(ocr,str) and (
+                    picture.info.get('forma3d_imperial_table_hint') is True
+                    or raster_imperial_stock.header_hint(ocr))
+                if not pdf_text.strip() and (reliable_heading or raster_imperial_stock.interested(ocr)):
                     scan=picture.info.get('forma3d_raster_stock_original',picture)
-                    for row in raster_imperial_stock.entries(scan,tess):
+                    for row in raster_imperial_stock.entries(scan,tess,report_unreadable=reliable_heading):
                         if len(captured)>1:
                             row["label"]+=f" · referência {i}"
                         tables.append(row)

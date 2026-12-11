@@ -227,3 +227,10 @@ visíveis. Linhas cortadas, colunas incertas, códigos repetidos ou medidas sem
 unidade não entram como confirmadas. Isso não é uma montagem nem gera SKP.
 Cotas das vistas, desníveis de frente e encaixes devem ser conferidos no
 detalhe de cada grupo de gavetas.
+
+
+Se o OCR normal só conseguir ler parte de um cabeçalho, o Forma3D pode
+tentar as duas leituras da tabela sem depender do Qwen. Essa etapa não
+dispensa a identificação de quantidade, ordem de colunas e unidade nas
+duas leituras. Se nenhuma linha coincidir, o aplicativo orienta a usar
+o PDF original ou uma imagem nítida da tabela completa, sem montar peças.
